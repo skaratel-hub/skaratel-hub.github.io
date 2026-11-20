@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Карта заказов Буквоед</title>
+    <!-- Подключение библиотеки Leaflet для карт -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body { margin: 0; padding: 0; font-family: Arial, sans-serif; }
+        #map { height: 100vh; width: 100%; }
+        .info-box {
+            background: white;
+            padding: 10px;
+            border-radius: 5px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+            font-size: 14px;
+            line-height: 1.5;
+            min-width: 250px;
+        }
+        .book-title { font-weight: bold; color: #333; margin-top: 5px;}
+        .book-price { color: #d9534f; font-weight: bold; }
+        .last-copy { color: #f0ad4e; font-size: 12px; font-weight: bold; }
+        .distance { color: #5bc0de; margin-top: 10px; display: block; font-weight: bold;}
+    </style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    // Инициализация карты (центр Санкт-Петербурга)
+    var map = L.map('map').setView([59.984, 30.300], 11);
+
+    // Загрузка слоя карты (OpenStreetMap). 
+    // На GitHub Pages ошибка 403 исчезнет, так как сайт работает по HTTPS.
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        maxZoom: 19
+    }).addTo(map);
+
+    // --- ВАША ТЕКУЩАЯ ПОЗИЦИЯ ---
+    // Для примера взяты координаты станции метро Пионерская (СПб).
+    // Вы можете заменить их на свои реальные координаты.
+    var currentLat = 60.0022;
+    var currentLng = 30.2966;
+    
+    var currentLocationMarker = L.marker([currentLat, currentLng], {
+        icon: L.divIcon({
+            className: 'custom-icon',
+            html: '<div style="background-color: #007bff; width: 15px; height: 15px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 5px rgba(0,0,0,0.5);"></div>',
+            iconSize: [21, 21],
+            iconAnchor: [10, 10]
+        })
+    }).addTo(map);
+    currentLocationMarker.bindPopup("<b>Ваше текущее местоположение</b><br>(Пример: м. Пионерская)").openPopup();
+
+    // --- ДАННЫЕ О МАГАЗИНАХ И ТОВАРАХ ---
+    var stores = [
+        {
+            name: "Буквоед (Пионерская)",
+            address: "197341, г. Санкт-Петербург, пр-т Коломяжский, д. 17, кор. 2, Лит. А",
+            lat: 60.0052, 
+            lng: 30.2950,
+            books: [
+                { title: "СМРТ", author: "Лимонов Эдуард Вениаминович", price: 779, last: true },
+                { title: "Королевство слепых", author: "Пенни Луиза", price: 699, last: true }
+            ]
+        },
+        {
+            name: "Буквоед (Беговая)",
+            address: "197374, г. Санкт-Петербург, ул. Савушкина, д. 141, Лит. А",
+            lat: 59.9935, 
+            lng: 30.2230,
+            books: [
+                { title: "Железный крест", author: "Лэкберг Камилла", price: 745, last: true },
+                { title: "Королевство слепых", author: "Пенни Луиза", price: 699, last: true }
+            ]
+        },
+        {
+            name: "Буквоед (Ладожская)",
+            address: "195112, г. Санкт-Петербург, пр-т Заневский, д. 67, кор. 2, Лит. А",
+            lat: 59.9355, 
+            lng: 30.4405,
+            books: [
+                { title: "Королевство слепых", author: "Пенни Луиза", price: 699, last: true }
+            ]
+        }
+    ];
+
+    // Функция для расчета расстояния по прямой (в км) по формуле гаверсинусов
+    function calculateDistance(lat1, lon1, lat2, lon2) {
+        var R = 6371; // Радиус Земли в км
+        var dLat = (lat2 - lat1) * Math.PI / 180;
+        var dLon = (lon2 - lon1) * Math.PI / 180;
+        var a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon/2) * Math.sin(dLon/2);
+        var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        return (R * c).toFixed(2);
+    }
+
+    // Добавление маркеров магазинов на карту
+    stores.forEach(function(store) {
+        // Генерация HTML для всплывающего окна
+        var popupContent = `<div class="info-box">
+            <strong>${store.name}</strong><br>
+            <span style="font-size: 12px; color: #666;">${store.address}</span><hr style="margin: 5px 0;">`;
+        
+        // Перебор книг в магазине
+        store.books.forEach(function(book) {
+            popupContent += `
+                <div class="book-title">${book.title}</div>
+                <div style="font-size: 12px; color: #555;">${book.author}</div>
+                ${book.last ? '<div class="last-copy">Последний экземпляр</div>' : ''}
+                <div class="book-price">${book.price} ₽</div>
+            `;
+        });
+
+        // Расчет расстояния
+        var dist = calculateDistance(currentLat, currentLng, store.lat, store.lng);
+        popupContent += `<span class="distance">Расстояние: ~${dist} км по прямой</span></div>`;
+
+        // Добавление маркера
+        var marker = L.marker([store.lat, store.lng]).addTo(map);
+        marker.bindPopup(popupContent);
+    });
+
+    // Добавление пунктирной линии от текущего местоположения до магазинов
+    stores.forEach(function(store) {
+        var latlngs = [[currentLat, currentLng], [store.lat, store.lng]];
+        var polyline = L.polyline(latlngs, {color: 'red', dashArray: '5, 5', weight: 1.5, opacity: 0.7}).addTo(map);
+    });
+
+</script>
+</body>
+</html>
