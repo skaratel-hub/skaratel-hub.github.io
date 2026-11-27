@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Text & Image to FFT Visualizer</title>
+<style>
+    * { box-sizing: border-box; }
+    body {
+        margin: 0; padding: 0;
+        background: #0f141e;
+        color: #e6ecf5;
+        font-family: 'Segoe UI', Arial, sans-serif;
+        overflow: hidden;
+        height: 100vh;
+    }
+    #app {
+        display: grid;
+        grid-template-columns: 1fr 240px;
+        grid-template-rows: auto 1fr auto;
+        height: 100vh;
+        gap: 10px;
+        padding: 10px;
+    }
+    header { grid-column: 1 / -1; text-align: center; }
+    h1 {
+        margin: 0; font-size: 26px; color: #64b4ff;
+        text-shadow: 0 0 20px rgba(100, 180, 255, 0.4);
+    }
+    .subtitle { color: #96c8ff; font-size: 13px; margin-top: 4px; }
+    #viz-container {
+        position: relative;
+        background: #0a0f18;
+        border-radius: 10px;
+        overflow: hidden;
+        border: 1px solid #2a3a52;
+    }
+    #viz { display: block; width: 100%; height: 100%; }
+    #imagePreview {
+        position: absolute;
+        top: 10px; left: 10px;
+        border: 2px solid #6478b4;
+        border-radius: 8px;
+        max-width: 180px; max-height: 130px;
+        display: none;
+        background: #000;
+    }
+    aside {
+        display: flex; flex-direction: column; gap: 6px;
+        background: rgba(25, 30, 45, 0.9);
+        padding: 12px;
+        border-radius: 10px;
+        border: 1px solid #3c5a8c;
+        overflow-y: auto;
+    }
+    button {
+        padding: 10px 12px;
+        border: none; border-radius: 6px;
+        color: white; font-size: 12px; font-weight: 500;
+        cursor: pointer; transition: all 0.15s;
+        text-align: left;
+    }
+    button:hover { filter: brightness(1.2); }
+    button:active { transform: scale(0.98); }
+    .btn-green { background: #46be6e; }
+    .btn-purple { background: #b464dc; }
+    .btn-special { background: #8c5abe; }
+    .btn-orange { background: #d2a046; }
+    .btn-blue { background: #4690be; }
+    .btn-red { background: #be5a5a; }
+    .status {
+        font-size: 11px; color: #b4c8e0;
+        padding: 8px; background: rgba(0,0,0,0.3);
+        border-radius: 6px; margin-top: auto; line-height: 1.6;
+    }
+    .input-area {
+        grid-column: 1 / -1;
+        display: flex; gap: 10px; padding: 8px 0;
+    }
+    #textInput {
+        flex: 1; padding: 12px 16px;
+        background: #1e2332;
+        border: 2px solid #5a82d2;
+        border-radius: 8px;
+        color: white; font-size: 16px; outline: none;
+    }
+    #textInput:focus { border-color: #8ab0f0; }
+    #generateBtn {
+        padding: 12px 24px; font-size: 14px;
+        background: #46be6e; border-radius: 8px;
+        white-space: nowrap;
+    }
+    #helpPanel {
+        position: fixed;
+        top: 60px; left: 20px; right: 260px;
+        background: rgba(25, 30, 45, 0.97);
+        border: 2px solid #3c64a0;
+        border-radius: 10px;
+        padding: 20px;
+        z-index: 100;
+        font-size: 13px; line-height: 1.6;
+        max-height: 80vh; overflow-y: auto;
+    }
+    #helpPanel.hidden { display: none; }
+    #helpPanel h3 { color: #ffdc64; margin-top: 0; }
+    #helpPanel ul { padding-left: 20px; margin: 8px 0; }
+    #helpPanel li { margin: 3px 0; }
+    #helpPanel b { color: #8ab0f0; }
+    .mode-label {
+        font-size: 11px; color: #ffdc64;
+        padding: 6px 8px; background: rgba(0,0,0,0.3);
+        border-radius: 4px; text-align: center;
+    }
+</style>
+</head>
+<body>
+<div id="app">
+    <header>
+        <h1>TEXT &amp; IMAGE TO FFT ВИЗУАЛИЗАТОР</h1>
+        <div class="subtitle">Преобразуйте текст ИЛИ изображения в музыку и FFT визуализацию</div>
+    </header>
+
+    <div id="viz-container">
+        <canvas id="viz"></canvas>
+        <img id="imagePreview" alt="preview">
+    </div>
+
+    <aside>
+        <div class="mode-label" id="modeLabel">Режим: яркость</div>
+        <button id="loadImageBtn" class="btn-purple">🖼️ Загрузить изображение</button>
+        <button id="imageToSoundBtn" class="btn-purple">🎨 Преобразовать в звук</button>
+        <button id="nextModeBtn" class="btn-special">🔄 Сменить режим</button>
+        <button id="pauseBtn" class="btn-orange">⏸ Пауза / Продолжить</button>
+        <button id="restartBtn" class="btn-blue">🔄 Перезапустить</button>
+        <button id="saveBtn" class="btn-special">💾 Сохранить аудио</button>
+        <button id="helpBtn" class="btn-blue">❓ Справка</button>
+        <button id="clearBtn" class="btn-red">🗑 Очистить поле</button>
+        <div class="status" id="status"></div>
+    </aside>
+
+    <div class="input-area">
+        <input type="text" id="textInput" maxlength="1000" autofocus
+               placeholder="Введите текст здесь (буквы = ноты, пробелы = паузы)...">
+        <button id="generateBtn" class="btn-green">🎵 Генерировать из текста</button>
+    </div>
+
+    <input type="file" id="fileInput" accept="image/*" style="display:none">
+</div>
+
+<div id="helpPanel" class="hidden">
+    <h3>📖 ИНСТРУКЦИЯ</h3>
+    <p><b>Текст → Музыка:</b></p>
+    <ul>
+        <li>Введите текст в поле внизу и нажмите "Генерировать"</li>
+        <li>Каждая буква/цифра — нота с уникальной частотой</li>
+        <li>Пробелы создают паузы</li>
+        <li>Заглавные буквы звучат громче</li>
+    </ul>
+    <p><b>Изображение → Музыка:</b></p>
+    <ul>
+        <li>Нажмите "Загрузить изображение" для выбора файла</li>
+        <li>Нажмите "Преобразовать в звук"</li>
+        <li>Меняйте режимы кнопкой "Сменить режим"</li>
+        <li>Изображение автоматически уменьшается для производительности</li>
+    </ul>
+    <p><b>Режимы обработки изображений:</b></p>
+    <ul>
+        <li><b>яркость</b> — звук на основе яркости пикселей</li>
+        <li><b>цвет</b> — тона на основе цвета (HSV)</li>
+        <li><b>красный/зеленый/синий</b> — отдельные каналы</li>
+        <li><b>контур</b> — звук на основе границ (детектор краев)</li>
+    </ul>
+    <p><b>Горячие клавиши:</b></p>
+    <ul>
+        <li><b>Enter</b> — генерировать звук из текста</li>
+        <li><b>Space</b> — пауза / продолжить</li>
+        <li><b>M</b> — следующий режим обработки изображения</li>
+        <li><b>S</b> — сохранить аудио в WAV</li>
+        <li><b>H</b> — показать/скрыть справку</li>
+    </ul>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+const SAMPLE_RATE = 44100;
+
+class Visualizer {
+    constructor() {
+        this.canvas = document.getElementById('viz');
+        this.ctx = this.canvas.getContext('2d');
+        this.audioCtx = null;
+        this.analyser = null;
+        this.source = null;
+        this.currentBuffer = null;
+
+        this.isPlaying = false;
+        this.isPaused = false;
+
+        this.imageModes = ['яркость', 'цвет', 'красный', 'зеленый', 'синий', 'контур'];
+        this.currentImageMode = 0;
+        this.loadedImageData = null;
+
+        this.fpsHistory = [];
+        this.lastFrameTime = performance.now();
+        this.framesSinceUpdate = 0;
+        this.currentFps = 0;
+        this.lastStatusUpdate = 0;
+
+        this.resizeCanvas();
+        window.addEventListener('resize', () => this.resizeCanvas());
+
+        this.setupControls();
+        this.setupKeyboard();
+        this.loop();
+
+        console.log('='.repeat(60));
+        console.log('TEXT & IMAGE TO FFT ВИЗУАЛИЗАТОР');
+        console.log('='.repeat(60));
+        console.log('Загружайте изображения и превращайте их в музыку!');
+        console.log('='.repeat(60));
+    }
+
+    /* ---------- Canvas ---------- */
+    resizeCanvas() {
+        const container = this.canvas.parentElement;
+        const dpr = window.devicePixelRatio || 1;
+        const rect = container.getBoundingClientRect();
+        this.canvas.width = Math.max(1, rect.width * dpr);
+        this.canvas.height = Math.max(1, rect.height * dpr);
+        this.canvas.style.width = rect.width + 'px';
+        this.canvas.style.height = rect.height + 'px';
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.cssWidth = rect.width;
+        this.cssHeight = rect.height;
+    }
+
+    /* ---------- Audio init ---------- */
+    initAudio() {
+        if (!this.audioCtx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            this.audioCtx = new AC();
+            this.analyser = this.audioCtx.createAnalyser();
+            this.analyser.fftSize = 512;
+            this.analyser.smoothingTimeConstant = 0.8;
+            this.analyser.connect(this.audioCtx.destination);
+        }
+        if (this.audioCtx.state === 'suspended') {
+            this.audioCtx.resume();
+        }
+    }
+
+    /* ---------- TEXT → SIGNAL ---------- */
+    textToSignal(text) {
+        const durationPerChar = 0.1;
+        const samplesPerChar = Math.floor(SAMPLE_RATE * durationPerChar);
+        const chunks = [];
+
+        for (const char of text) {
+            if (char === ' ') {
+                chunks.push(new Float32Array(Math.floor(SAMPLE_RATE * 0.12)));
+                continue;
+            }
+            if (char === '\n' || char === '\t' || char === '\r') continue;
+
+            const cl = char.toLowerCase();
+            const code = char.charCodeAt(0);
+            let freq;
+            if (cl >= 'a' && cl <= 'z') freq = 200 + (code - 97) * 30;
+            else if (cl >= 'а' && cl <= 'я') freq = 300 + (code - 1072) * 25;
+            else if (cl >= '0' && cl <= '9') freq = 600 + parseInt(char, 10) * 80;
+            else freq = 150 + (code % 20) * 50;
+
+            let amp = 0.5;
+            if (char !== cl) amp = 0.8;
+            else if (char === cl) amp = 0.6;
+
+            const buf = new Float32Array(samplesPerChar);
+            const attack = Math.floor(0.15 * samplesPerChar);
+            const release = Math.floor(0.15 * samplesPerChar);
+
+            for (let i = 0; i < samplesPerChar; i++) {
+                const t = i / SAMPLE_RATE;
+                let v = Math.sin(2 * Math.PI * freq * t);
+                v += 0.15 * Math.sin(2 * Math.PI * freq * 2 * t) / 2;
+                v += 0.15 * Math.sin(2 * Math.PI * freq * 3 * t) / 3;
+                v *= amp;
+
+                let env = 1;
+                if (i < attack) env = i / attack;
+                else if (i >= samplesPerChar - release) env = (samplesPerChar - i) / release;
+                buf[i] = v * env;
+            }
+            chunks.push(buf);
+        }
+
+        let totalLen = 0;
+        for (const c of chunks) totalLen += c.length;
+        if (totalLen === 0) return { samples: new Float32Array(0), duration: 0 };
+
+        const samples = new Float32Array(totalLen);
+        let off = 0;
+        for (const c of chunks) { samples.set(c, off); off += c.length; }
+
+        let maxV = 0;
+        for (let i = 0; i < samples.length; i++) {
+            const a = Math.abs(samples[i]);
+            if (a > maxV) maxV = a;
+        }
+        if (maxV > 0) for (let i = 0; i < samples.length; i++) samples[i] = samples[i] / maxV * 0.7;
+
+        const fadeN = Math.min(2000, samples.length);
+        for (let i = 0; i < fadeN; i++) samples[samples.length - fadeN + i] *= (1 - i / fadeN);
+
+        return { samples, duration: samples.length / SAMPLE_RATE };
+    }
+
+    /* ---------- IMAGE → SIGNAL ---------- */
+    imageToSignal(imageData, mode) {
+        const { width, height, data } = imageData;
+        const pixelValues = [];
+
+        if (mode === 'яркость') {
+            for (let i = 0; i < data.length; i += 4) {
+                pixelValues.push((0.299 * data[i] + 0.587 * data[i+1] + 0.114 * data[i+2]) / 255);
+            }
+        } else if (mode === 'красный') {
+            for (let i = 0; i < data.length; i += 4) pixelValues.push(data[i] / 255);
+        } else if (mode === 'зеленый') {
+            for (let i = 0; i < data.length; i += 4) pixelValues.push(data[i+1] / 255);
+        } else if (mode === 'синий') {
+            for (let i = 0; i < data.length; i += 4) pixelValues.push(data[i+2] / 255);
+        } else if (mode === 'цвет') {
+            for (let i = 0; i < data.length; i += 4) {
+                const r = data[i] / 255, g = data[i+1] / 255, b = data[i+2] / 255;
+                const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+                const d = mx - mn;
+                let h = 0;
+                if (d !== 0) {
+                    if (mx === r) h = ((g - b) / d) % 6;
+                    else if (mx === g) h = (b - r) / d + 2;
+                    else h = (r - g) / d + 4;
+                    h /= 6;
+                    if (h < 0) h += 1;
+                }
+                pixelValues.push(h);
+            }
+        } else if (mode === 'контур') {
+            const gray = new Float32Array(width * height);
+            for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+                gray[p] = 0.299 * data[i] + 0.587 * data[i+1] + 0.114 * data[i+2];
+            }
+            for (let y = 0; y < height - 1; y++) {
+                for (let x = 0; x < width - 1; x++) {
+                    const dx = Math.abs(gray[y * width + x] - gray[y * width + x + 1]);
+                    const dy = Math.abs(gray[y * width + x] - gray[(y + 1) * width + x]);
+                    pixelValues.push((dx + dy) / 255);
+                }
+            }
+        }
+
+        const n = pixelValues.length;
+        if (n === 0) return { samples: new Float32Array(0), duration: 0 };
+
+        let vmin = Infinity, vmax = -Infinity;
+        for (const v of pixelValues) {
+            if (v < vmin) vmin = v;
+            if (v > vmax) vmax = v;
+        }
+        const range = vmax - vmin;
+
+        const maxPixels = Math.min(2000, n);
+        const samplesPerPixel = Math.floor(SAMPLE_RATE * 0.01);
+        const samples = new Float32Array(maxPixels * samplesPerPixel);
+        const attack = Math.floor(0.2 * samplesPerPixel);
+        const release = Math.floor(0.2 * samplesPerPixel);
+
+        for (let p = 0; p < maxPixels; p++) {
+            const v = range > 0 ? (pixelValues[p] - vmin) / range : 0;
+            const freq = 200 + v * 1000;
+            const amp = 0.5 + 0.3 * Math.sin(p * 0.01);
+
+            for (let i = 0; i < samplesPerPixel; i++) {
+                const t = i / SAMPLE_RATE;
+                let val = Math.sin(2 * Math.PI * freq * t);
+                val += 0.1 * Math.sin(2 * Math.PI * freq * 2 * t) / 2;
+                val += 0.1 * Math.sin(2 * Math.PI * freq * 3 * t) / 3;
+                val += 0.1 * Math.sin(2 * Math.PI * freq * 5 * t) / 5;
+                val *= amp;
+
+                let env = 1;
+                if (i < attack) env = i / attack;
+                else if (i >= samplesPerPixel - release) env = (samplesPerPixel - i) / release;
+
+                samples[p * samplesPerPixel + i] = val * env;
+            }
+        }
+
+        let maxV = 0;
+        for (let i = 0; i < samples.length; i++) {
+            const a = Math.abs(samples[i]);
+            if (a > maxV) maxV = a;
+        }
+        if (maxV > 0) for (let i = 0; i < samples.length; i++) samples[i] = samples[i] / maxV * 0.7;
+
+        const reverbN = Math.min(1000, Math.floor(samples.length / 4));
+        const final = new Float32Array(samples.length + reverbN);
+        final.set(samples);
+        for (let i = 0; i < reverbN; i++) {
+            final[samples.length + i] = samples[samples.length - reverbN + i] * 0.3;
+        }
+
+        return { samples: final, duration: final.length / SAMPLE_RATE };
+    }
+
+    /* ---------- Playback ---------- */
+    playSamples(samples) {
+        if (!samples || samples.length === 0) return;
+        this.initAudio();
+        this.stopSource();
+
+        const buffer = this.audioCtx.createBuffer(1, samples.length, SAMPLE_RATE);
+        buffer.copyToChannel(samples, 0);
+        this.currentBuffer = buffer;
+
+        this.source = this.audioCtx.createBufferSource();
+        this.source.buffer = buffer;
+        this.source.connect(this.analyser);
+        this.source.start();
+        this.isPlaying = true;
+        this.isPaused = false;
+
+        this.source.onended = () => {
+            if (!this.isPaused) this.isPlaying = false;
+        };
+    }
+
+    stopSource() {
+        if (this.source) {
+            try { this.source.stop(); } catch (e) {}
+            try { this.source.disconnect(); } catch (e) {}
+            this.source = null;
+        }
+    }
+
+    pauseResume() {
+        if (!this.audioCtx) return;
+        if (this.audioCtx.state === 'running') {
+            this.audioCtx.suspend();
+            this.isPaused = true;
+            console.log('⏸ Пауза');
+        } else {
+            this.audioCtx.resume();
+            this.isPaused = false;
+            this.isPlaying = true;
+            console.log('▶ Продолжение');
+        }
+    }
+
+    restart() {
+        if (!this.currentBuffer) return;
+        const samples = new Float32Array(this.currentBuffer.length);
+        this.currentBuffer.copyFromChannel(samples, 0);
+        this.playSamples(samples);
+        console.log('🔄 Перезапуск');
+    }
+
+    /* ---------- WAV export ---------- */
+    exportWav(samples) {
+        const buffer = new ArrayBuffer(44 + samples.length * 2);
+        const view = new DataView(buffer);
+        const writeStr = (off, str) => {
+            for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+        };
+
+        writeStr(0, 'RIFF');
+        view.setUint32(4, 36 + samples.length * 2, true);
+        writeStr(8, 'WAVE');
+        writeStr(12, 'fmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, SAMPLE_RATE, true);
+        view.setUint32(28, SAMPLE_RATE * 2, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        writeStr(36, 'data');
+        view.setUint32(40, samples.length * 2, true);
+
+        let off = 44;
+        for (let i = 0; i < samples.length; i++) {
+            const s = Math.max(-1, Math.min(1, samples[i]));
+            view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+            off += 2;
+        }
+        return new Blob([buffer], { type: 'audio/wav' });
+    }
+
+    saveAudio() {
+        if (!this.currentBuffer) { alert('Нет аудио для сохранения!'); return; }
+        const samples = new Float32Array(this.currentBuffer.length);
+        this.currentBuffer.copyFromChannel(samples, 0);
+        const blob = this.exportWav(samples);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `audio_${Date.now()}.wav`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        console.log('💾 Аудио сохранено');
+    }
+
+    /* ---------- Visualization ---------- */
+    loop() {
+        const now = performance.now();
+        this.framesSinceUpdate++;
+        if (now - this.lastFrameTime >= 1000) {
+            this.currentFps = Math.round(this.framesSinceUpdate * 1000 / (now - this.lastFrameTime));
+            this.framesSinceUpdate = 0;
+            this.lastFrameTime = now;
+            this.updateStatus();
+        }
+        this.draw();
+        requestAnimationFrame(() => this.loop());
+    }
+
+    draw() {
+        const ctx = this.ctx;
+        const w = this.cssWidth, h = this.cssHeight;
+
+        ctx.fillStyle = '#0a0f18';
+        ctx.fillRect(0, 0, w, h);
+
+        this.drawSpectrum(20, 20, w - 40, h * 0.42);
+        this.drawWaveform(20, h * 0.48, w - 40, h * 0.22);
+        this.drawEnergyBars(20, h * 0.75, w - 40, h * 0.18);
+    }
+
+    drawSpectrum(x, y, w, h) {
+        const ctx = this.ctx;
+
+        ctx.fillStyle = 'rgba(15, 20, 30, 0.85)';
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = 'rgba(60, 90, 140, 0.5)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x, y, w, h);
+
+        ctx.fillStyle = 'rgba(100, 180, 255, 0.8)';
+        ctx.font = 'bold 12px Arial';
+        ctx.fillText('FFT СПЕКТР', x + 10, y + 18);
+
+        if (!this.analyser) return;
+
+        const data = new Uint8Array(this.analyser.frequencyBinCount);
+        this.analyser.getByteFrequencyData(data);
+
+        const barCount = Math.min(150, data.length);
+        const innerW = w - 30;
+        const barW = innerW / barCount;
+        const maxBarH = h - 40;
+
+        for (let i = 0; i < barCount; i++) {
+            const v = data[i] / 255;
+            const bh = v * maxBarH;
+            const bx = x + 15 + i * barW;
+            const by = y + h - 12 - bh;
+
+            const hueAngle = 200 + (i / barCount) * 120;
+            const lightness = 45 + v * 25;
+
+            if (v > 0.45) {
+                ctx.fillStyle = `hsla(${hueAngle}, 100%, 65%, 0.25)`;
+                ctx.fillRect(bx - 1, by - 2, barW + 1, bh + 3);
+            }
+            ctx.fillStyle = `hsl(${hueAngle}, 95%, ${lightness}%)`;
+            ctx.fillRect(bx, by, Math.max(1, barW - 1), bh);
+        }
+    }
+
+    drawWaveform(x, y, w, h) {
+        const ctx = this.ctx;
+
+        ctx.fillStyle = 'rgba(15, 20, 30, 0.85)';
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = 'rgba(60, 90, 140, 0.5)';
+        ctx.strokeRect(x, y, w, h);
+
+        ctx.fillStyle = 'rgba(0, 255, 200, 0.8)';
+        ctx.font = 'bold 12px Arial';
+        ctx.fillText('ВОЛНОВАЯ ФОРМА', x + 10, y + 18);
+
+        if (!this.analyser) return;
+
+        const data = new Uint8Array(this.analyser.fftSize);
+        this.analyser.getByteTimeDomainData(data);
+
+        const midY = y + h / 2 + 5;
+        const amp = h / 2 - 18;
+
+        // center line
+        ctx.strokeStyle = 'rgba(0, 255, 200, 0.2)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x + 10, midY);
+        ctx.lineTo(x + w - 10, midY);
+        ctx.stroke();
+
+        const step = Math.max(1, Math.floor(data.length / (w - 20)));
+        const pts = [];
+        for (let i = 0; i < data.length; i += step) {
+            const px = x + 10 + (i / (data.length - 1)) * (w - 20);
+            const py = midY + ((data[i] - 128) / 128) * amp;
+            pts.push([px, py]);
+        }
+
+        if (pts.length > 1) {
+            ctx.beginPath();
+            ctx.strokeStyle = '#00ffc8';
+            ctx.lineWidth = 2;
+            ctx.moveTo(pts[0][0], pts[0][1]);
+            for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+            ctx.stroke();
+
+            ctx.lineTo(pts[pts.length - 1][0], midY);
+            ctx.lineTo(pts[0][0], midY);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(0, 255, 200, 0.15)';
+            ctx.fill();
+        }
+    }
+
+    drawEnergyBars(x, y, w, h) {
+        const ctx = this.ctx;
+
+        if (!this.analyser) return;
+        const data = new Uint8Array(this.analyser.frequencyBinCount);
+        this.analyser.getByteFrequencyData(data);
+
+        const bands = [
+            { name: 'BASS', start: 0, end: 10, color: '#3cc864' },
+            { name: 'MID', start: 10, end: 50, color: '#dcc850' },
+            { name: 'HIGH', start: 50, end: 150, color: '#dc5050' }
+        ];
+
+        const gap = 12;
+        const barW = (w - gap * 2) / 3;
+        const topY = y + 22;
+        const barH = h - 30;
+
+        for (let i = 0; i < 3; i++) {
+            const b = bands[i];
+            let sum = 0, cnt = 0;
+            const end = Math.min(b.end, data.length);
+            for (let j = b.start; j < end; j++) { sum += data[j]; cnt++; }
+            const energy = cnt > 0 ? sum / cnt / 255 : 0;
+
+            const bx = x + i * (barW + gap);
+            const by = topY;
+
+            ctx.fillStyle = 'rgba(40, 45, 60, 0.9)';
+            ctx.fillRect(bx, by, barW, barH);
+            ctx.strokeStyle = 'rgba(100, 120, 160, 0.5)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(bx, by, barW, barH);
+
+            const fillH = energy * (barH - 4);
+            ctx.fillStyle = b.color;
+            ctx.fillRect(bx + 2, by + barH - 2 - fillH, barW - 4, fillH);
+
+            ctx.fillStyle = '#e0e8ff';
+            ctx.font = 'bold 13px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText(b.name, bx + barW / 2, y + 16);
+
+            ctx.font = '11px Arial';
+            ctx.fillStyle = '#b4c8e0';
+            ctx.fillText(energy.toFixed(2), bx + barW / 2, by + barH - fillH - 6);
+        }
+        ctx.textAlign = 'left';
+    }
+
+    updateStatus() {
+        const el = document.getElementById('status');
+        let status;
+        if (!this.currentBuffer) status = 'Ожидание...';
+        else if (this.isPaused) status = '⏸ Пауза';
+        else if (this.isPlaying) status = '▶ Воспроизведение';
+        else status = '■ Остановлено';
+
+        const dur = this.currentBuffer ? this.currentBuffer.duration.toFixed(2) : '0.00';
+
+        el.innerHTML =
+            `FPS: ${this.currentFps}<br>` +
+            `Статус: ${status}<br>` +
+            `Длительность: ${dur}с<br>` +
+            `Режим: ${this.imageModes[this.currentImageMode]}`;
+    }
+
+    /* ---------- Controls ---------- */
+    setupControls() {
+        document.getElementById('generateBtn').addEventListener('click', () => this.generateFromText());
+
+        document.getElementById('loadImageBtn').addEventListener('click', () => {
+            document.getElementById('fileInput').click();
+        });
+        document.getElementById('fileInput').addEventListener('change', (e) => this.handleImageUpload(e));
+
+        document.getElementById('imageToSoundBtn').addEventListener('click', () => this.generateFromImage());
+        document.getElementById('nextModeBtn').addEventListener('click', () => this.nextImageMode());
+        document.getElementById('pauseBtn').addEventListener('click', () => this.pauseResume());
+        document.getElementById('restartBtn').addEventListener('click', () => this.restart());
+        document.getElementById('saveBtn').addEventListener('click', () => this.saveAudio());
+        document.getElementById('helpBtn').addEventListener('click', () => {
+            document.getElementById('helpPanel').classList.toggle('hidden');
+        });
+        document.getElementById('clearBtn').addEventListener('click', () => {
+            document.getElementById('textInput').value = '';
+            document.getElementById('textInput').focus();
+        });
+    }
+
+    setupKeyboard() {
+        document.addEventListener('keydown', (e) => {
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    this.generateFromText();
+                }
+                return;
+            }
+            if (e.key === ' ' || e.code === 'Space') {
+                e.preventDefault();
+                this.pauseResume();
+            } else if (e.key === 'm' || e.key === 'M' || e.key === 'ь' || e.key === 'Ь') {
+                this.nextImageMode();
+            } else if (e.key === 's' || e.key === 'S' || e.key === 'ы' || e.key === 'Ы') {
+                this.saveAudio();
+            } else if (e.key === 'h' || e.key === 'H' || e.key === 'р' || e.key === 'Р') {
+                document.getElementById('helpPanel').classList.toggle('hidden');
+            }
+        });
+    }
+
+    /* ---------- Actions ---------- */
+    generateFromText() {
+        const text = document.getElementById('textInput').value;
+        if (!text.trim()) {
+            console.log('⚠ Поле ввода пустое!');
+            return;
+        }
+        console.log(`🎵 Генерация аудио из текста: "${text.substring(0, 60)}..."`);
+        const result = this.textToSignal(text);
+        if (result.samples.length > 0) {
+            this.playSamples(result.samples);
+            console.log(`✓ Аудио сгенерировано: ${result.duration.toFixed(2)} секунд`);
+        }
+    }
+
+    handleImageUpload(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const img = new Image();
+        img.onload = () => {
+            const maxSize = 300;
+            const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+            const cw = Math.max(1, Math.floor(img.width * scale));
+            const ch = Math.max(1, Math.floor(img.height * scale));
+
+            const canvas = document.createElement('canvas');
+            canvas.width = cw;
+            canvas.height = ch;
+            const c = canvas.getContext('2d');
+            c.drawImage(img, 0, 0, cw, ch);
+
+            this.loadedImageData = c.getImageData(0, 0, cw, ch);
+
+            const preview = document.getElementById('imagePreview');
+            preview.src = canvas.toDataURL();
+            preview.style.display = 'block';
+
+            console.log(`✓ Изображение загружено: ${cw}x${ch} пикселей`);
+        };
+        img.onerror = () => console.log('✗ Ошибка загрузки изображения');
+        img.src = URL.createObjectURL(file);
+        e.target.value = '';
+    }
+
+    generateFromImage() {
+        if (!this.loadedImageData) {
+            console.log('⚠ Изображение не загружено!');
+            alert('Сначала загрузите изображение!');
+            return;
+        }
+        const mode = this.imageModes[this.currentImageMode];
+        console.log(`🎨 Преобразование изображения в звук (режим: ${mode})`);
+        const result = this.imageToSignal(this.loadedImageData, mode);
+        if (result.samples.length > 0) {
+            this.playSamples(result.samples);
+            console.log(`✓ Изображение преобразовано в аудио: ${result.duration.toFixed(2)} секунд`);
+        }
+    }
+
+    nextImageMode() {
+        this.currentImageMode = (this.currentImageMode + 1) % this.imageModes.length;
+        const mode = this.imageModes[this.currentImageMode];
+        document.getElementById('modeLabel').textContent = 'Режим: ' + mode;
+        console.log(`🔄 Режим обработки: ${mode}`);
+        if (this.loadedImageData) this.generateFromImage();
+    }
+}
+
+/* boot */
+window.addEventListener('load', () => {
+    new Visualizer();
+});
+
+})();
+</script>
+</body>
+</html>
