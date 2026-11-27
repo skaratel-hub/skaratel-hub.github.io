@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Gravity Pull VR</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#000; color:#fff; font-family:sans-serif; overflow:hidden; touch-action:none; }
+  canvas { display:block; width:100%; height:100%; }
+  
+  /* UI Overlay */
+  #ui-layer {
+    position:absolute; top:0; left:0; width:100%; height:100%;
+    pointer-events:none; z-index:10;
+  }
+  
+  .interactive { pointer-events:auto; }
+  
+  /* Menu */
+  #menu {
+    position:absolute; top:0; left:0; width:100%; height:100%;
+    background:rgba(0,0,0,0.9); display:flex; flex-direction:column; 
+    justify-content:center; align-items:center; z-index:100;
+  }
+  h1 { font-size:2rem; margin-bottom:20px; color:#0ff; text-shadow:0 0 10px #0ff; }
+  p { margin-bottom:20px; opacity:0.7; text-align:center; max-width:80%; }
+  
+  button {
+    background:transparent; border:2px solid #0ff; color:#0ff;
+    padding:15px 30px; margin:10px; font-size:1.2rem; border-radius:50px;
+    cursor:pointer; transition:0.2s; min-width:140px;
+  }
+  button.active { background:#0ff; color:#000; }
+  button:hover { transform:scale(1.05); }
+  
+  /* HUD */
+  #hud { display:none; width:100%; height:100%; position:relative; }
+  
+  /* Top Controls */
+  .top-bar {
+    position:absolute; top:10px; left:0; width:100%;
+    display:flex; justify-content:space-between; padding:0 15px;
+    pointer-events:auto;
+  }
+  .ctrl-btn {
+    background:rgba(0,255,255,0.2); border:1px solid #0ff; color:#fff;
+    padding:8px 15px; border-radius:5px; font-size:1rem;
+  }
+  
+  /* Side Panels */
+  .side-panel {
+    position:absolute; top:60px; bottom:60px; width:80px;
+    display:flex; flex-direction:column; align-items:center; gap:5px;
+    pointer-events:auto; overflow-y:auto;
+  }
+  .left-panel { left:10px; }
+  .right-panel { right:10px; }
+  
+  .panel-title { font-size:0.8rem; opacity:0.6; margin-bottom:5px; }
+  
+  .level-btn, .speed-btn {
+    width:100%; padding:8px 2px; background:rgba(255,255,255,0.1);
+    border:1px solid rgba(0,255,255,0.3); color:#fff; border-radius:5px;
+    font-size:0.9rem; text-align:center;
+  }
+  .level-btn.active, .speed-btn.active { background:#0ff; color:#000; font-weight:bold; }
+  
+  /* Center Cursor & Indicators */
+  #cursor {
+    position:absolute; top:50%; left:50%; transform:translate(-50%, -50%);
+    width:20px; height:20px; border:2px solid #0ff; border-radius:50%;
+    box-shadow:0 0 10px #0ff; pointer-events:none; z-index:50;
+    transition:all 0.1s;
+  }
+  #cursor.hovering { border-color:#ff0; box-shadow:0 0 15px #ff0; transform:translate(-50%, -50%) scale(1.2); }
+  
+  #progress-ring {
+    position:absolute; top:50%; left:50%; transform:translate(-50%, -50%);
+    width:60px; height:60px; border-radius:50%;
+    border:4px solid transparent; border-top-color:#ff0;
+    opacity:0; pointer-events:none; z-index:49;
+  }
+  
+  #status-msg {
+    position:absolute; top:50%; left:50%; transform:translate(-50%, -50%);
+    background:rgba(0,0,0,0.8); padding:10px 20px; border-radius:10px;
+    border:1px solid #ff0; color:#ff0; font-weight:bold;
+    display:none; z-index:60;
+  }
+
+  #score-display {
+    position:absolute; top:10px; left:50%; transform:translateX(-50%);
+    font-size:1.5rem; font-weight:bold; color:#fff; text-shadow:0 0 5px #000;
+  }
+
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="ui-layer">
+  <!-- MENU -->
+  <div id="menu">
+    <h1>GRAVITY PULL VR</h1>
+    <p>Выбери режим и стартуй.<br>В VR используй гироскоп.<br>В обычном — свайпы.</p>
+    
+    <div style="display:flex; gap:10px;">
+      <button id="btn-mode-normal" class="active">📱 Обычный</button>
+      <button id="btn-mode-vr">🥽 VR Очки</button>
+    </div>
+    
+    <button id="btn-start" style="margin-top:20px; background:#0ff; color:#000;">▶ СТАРТ</button>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="top-bar interactive">
+      <button class="ctrl-btn" id="btn-fullscreen">⛶</button>
+      <button class="ctrl-btn" id="btn-pause">⏸ ПАУЗА</button>
+      <button class="ctrl-btn" id="btn-exit">✕</button>
+    </div>
+
+    <div id="score-display">Очки: 0</div>
+
+    <!-- Left Panel: Levels -->
+    <div class="side-panel left-panel interactive">
+      <div class="panel-title">Мир</div>
+      <button class="level-btn active" data-theme="space">☄️ Космос</button>
+      <button class="level-btn" data-theme="underwater">🌊 Океан</button>
+      <button class="level-btn" data-theme="sky">☁️ Небо</button>
+      <button class="level-btn" data-theme="forest">🌲 Лес</button>
+      <button class="level-btn" data-theme="bridge">🌋 Мост</button>
+    </div>
+
+    <!-- Right Panel: Speed -->
+    <div class="side-panel right-panel interactive">
+      <div class="panel-title">Скорость</div>
+      <button class="speed-btn" data-speed="10">10</button>
+      <button class="speed-btn" data-speed="9">9</button>
+      <button class="speed-btn" data-speed="8">8</button>
+      <button class="speed-btn" data-speed="7">7</button>
+      <button class="speed-btn" data-speed="6">6</button>
+      <button class="speed-btn" data-speed="5">5</button>
+      <button class="speed-btn" data-speed="4">4</button>
+      <button class="speed-btn" data-speed="3">3</button>
+      <button class="speed-btn" data-speed="2">2</button>
+      <button class="speed-btn active" data-speed="1">1</button>
+    </div>
+
+    <!-- Cursor & Progress -->
+    <div id="cursor"></div>
+    <div id="progress-ring"></div>
+    <div id="status-msg">⏸ ВЫБОР СКОРОСТИ...</div>
+  </div>
+</div>
+
+<script>
+/**
+ * Gravity Pull VR - Canvas 2D Version
+ * Simple, robust, works on cardboard viewers.
+ */
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+// State
+let gameMode = 'normal'; // 'vr' or 'normal'
+let isRunning = false;
+let isPaused = false;
+let score = 0;
+let speedLevel = 1;
+let currentTheme = 'space';
+let gameTime = 0;
+
+// Camera / Player Position
+let camYaw = 0;   // Horizontal rotation (-PI to PI)
+let camPitch = 0; // Vertical rotation (-PI/2 to PI/2)
+let camY = 0;     // Vertical position of player
+let targetYaw = 0;
+let targetPitch = 0;
+let targetCamY = 0;
+
+// Gyro Base
+let gyroBaseAlpha = 0;
+let gyroBaseBeta = 0;
+let gyroInitialized = false;
+
+// Input
+let mouseX = 0, mouseY = 0;
+let isDragging = false;
+let lastMouseX = 0, lastMouseY = 0;
+
+// Game Objects
+let obstacles = [];
+let particles = [];
+let bridgeSegments = []; // For bridge mode
+
+// Themes Config
+const THEMES = {
+  space: { bg: '#020208', floor: null, type: 'meteor', particleColor: '#ffffff' },
+  underwater: { bg: '#001a33', floor: -4, type: 'coral', particleColor: '#88ccff' },
+  sky: { bg: '#66aaff', floor: null, type: 'plane', particleColor: '#ffffff' },
+  forest: { bg: '#1a331a', floor: -2, type: 'tree', particleColor: '#44aa44' },
+  bridge: { bg: '#330000', floor: null, type: 'bridge_obstacle', particleColor: '#ffaa00' }
+};
+
+// Resize
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// --- INPUT HANDLING ---
+
+// Mouse/Touch for Normal Mode
+canvas.addEventListener('mousedown', e => { isDragging = true; lastMouseX = e.clientX; });
+window.addEventListener('mouseup', () => isDragging = false);
+window.addEventListener('mousemove', e => {
+  if (!isDragging || gameMode !== 'normal') return;
+  const dx = e.clientX - lastMouseX;
+  targetYaw -= dx * 0.005;
+  lastMouseX = e.clientX;
+});
+
+canvas.addEventListener('touchstart', e => {
+  if (gameMode !== 'normal') return;
+  isDragging = true;
+  lastMouseX = e.touches[0].clientX;
+}, {passive: false});
+
+canvas.addEventListener('touchmove', e => {
+  if (!isDragging || gameMode !== 'normal') return;
+  const dx = e.touches[0].clientX - lastMouseX;
+  targetYaw -= dx * 0.005;
+  lastMouseX = e.touches[0].clientX;
+  e.preventDefault();
+}, {passive: false});
+
+window.addEventListener('touchend', () => isDragging = false);
+
+// Gyroscope
+function handleOrientation(event) {
+  if (event.alpha === null) return;
+  
+  if (!gyroInitialized) {
+    gyroBaseAlpha = event.alpha;
+    gyroBaseBeta = event.beta;
+    gyroInitialized = true;
+  }
+  
+  let alpha = event.alpha;
+  let beta = event.beta;
+  
+  // Normalize angles
+  let dyaw = alpha - gyroBaseAlpha;
+  if (dyaw > 180) dyaw -= 360;
+  if (dyaw < -180) dyaw += 360;
+  
+  // Map to radians and invert for natural feel
+  targetYaw = -(dyaw * Math.PI / 180) * 1.5; // Sensitivity
+  targetPitch = -((beta - gyroBaseBeta) * Math.PI / 180) * 1.5;
+  
+  // Clamp pitch
+  targetPitch = Math.max(-1.2, Math.min(1.2, targetPitch));
+}
+
+function requestGyro() {
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission().then(permissionState => {
+      if (permissionState === 'granted') {
+        window.addEventListener('deviceorientation', handleOrientation);
+      } else {
+        alert("Доступ к гироскопу запрещен");
+      }
+    }).catch(console.error);
+  } else {
+    window.addEventListener('deviceorientation', handleOrientation);
+  }
+}
+
+// --- GAME LOGIC ---
+
+function spawnObstacles() {
+  obstacles = [];
+  particles = [];
+  bridgeSegments = [];
+  
+  const theme = THEMES[currentTheme];
+  
+  // Generate Bridge Path if needed
+  if (currentTheme === 'bridge') {
+    let x = 0, z = 0, angle = 0;
+    for(let i=0; i<30; i++) {
+      angle += (Math.random() - 0.5) * 0.6;
+      angle = Math.max(-0.8, Math.min(0.8, angle));
+      const len = 10 + Math.random()*5;
+      x += Math.sin(angle) * len;
+      z -= Math.cos(angle) * len;
+      bridgeSegments.push({x, z, angle, len});
+    }
+  }
+
+  // Spawn Initial Obstacles
+  for(let i=0; i<15; i++) addObstacle(i * 10 + 20);
+  
+  // Spawn Particles
+  for(let i=0; i<50; i++) addParticle();
+}
+
+function addObstacle(zOffset) {
+  const theme = THEMES[currentTheme];
+  let x, y, w, h;
+  
+  if (currentTheme === 'bridge') {
+    // On bridge, obstacles are relative to the path center
+    const segIndex = Math.floor(Math.random() * bridgeSegments.length);
+    const seg = bridgeSegments[segIndex];
+    // Offset slightly from center
+    x = (Math.random() - 0.5) * 2; 
+    y = 1 + Math.random();
+    w = 1 + Math.random();
+    h = 1 + Math.random();
+    obstacles.push({ x, y, z: -(zOffset + seg.z*0.1), w, h, type: 'rock', segIdx: segIndex });
+  } else {
+    // Free flying themes
+    x = (Math.random() - 0.5) * 8;
+    y = (Math.random() - 0.5) * 6;
+    w = 1 + Math.random() * 2;
+    h = 1 + Math.random() * 2;
+    obstacles.push({ x, y, z: -(zOffset + 20), w, h, type: theme.type });
+  }
+}
+
+function addParticle() {
+  particles.push({
+    x: (Math.random() - 0.5) * 20,
+    y: (Math.random() - 0.5) * 15,
+    z: -(Math.random() * 100 + 10),
+    size: Math.random() * 2 + 1
+  });
+}
+
+function update() {
+  if (!isRunning || isPaused) return;
+  
+  const dt = 0.016; // Approx 60fps step
+  gameTime += dt;
+  
+  // Smooth Camera Interpolation
+  camYaw += (targetYaw - camYaw) * 0.1;
+  camPitch += (targetPitch - camPitch) * 0.1;
+  
+  // Vertical Movement Logic based on Pitch
+  // If looking down (pitch negative in our calc? Let's check sign)
+  // In standard math: pitch up is positive.
+  // We mapped targetPitch = -(beta...). Beta increases when tilting back.
+  // So looking up -> beta high -> targetPitch low/negative?
+  // Let's simplify: Just use camPitch directly.
+  // If camPitch > 0 (looking up), move up. If < 0 (looking down), move down.
+  
+  let desiredY = camPitch * 3; 
+  
+  const theme = THEMES[currentTheme];
+  
+  if (theme.floor !== null) {
+    // Cannot go below floor
+    if (desiredY < theme.floor + 1.5) desiredY = theme.floor + 1.5;
+  }
+  
+  if (currentTheme === 'bridge') {
+    // On bridge, Y is fixed, but we check if we fell off
+    camY = 0;
+    // Check lateral deviation
+    // camYaw controls where we look, but effectively moves us sideways relative to track
+    // Simplified: If |camYaw| > threshold, fall.
+    if (Math.abs(camYaw) > 0.8) {
+       gameOver("🌋 Упал в лаву!");
+       return;
+    }
+  } else {
+    camY += (desiredY - camY) * 0.1;
+  }
+
+  // Move World Forward
+  const moveSpeed = speedLevel * 2;
+  
+  // Update Obstacles Z
+  for (let obs of obstacles) {
+    obs.z += moveSpeed;
+  }
+  
+  // Update Particles
+  for (let p of particles) {
+    p.z += moveSpeed * 0.5;
+  }
+  
+  // Cleanup & Respawn
+  obstacles = obstacles.filter(o => o.z < 5);
+  particles = particles.filter(p => p.z < 5);
+  
+  while(obstacles.length < 15) addObstacle(Math.random() * 50 + 50);
+  while(particles.length < 50) addParticle();
+  
+  // Collision Detection
+  checkCollisions();
+  
+  // Score
+  // Increase score slowly over time or when passing obstacles?
+  // Let's do distance-based score roughly
+  if (Math.random() < 0.1) score++; 
+  document.getElementById('score-display').innerText = "Очки: " + score;
+}
+
+function checkCollisions() {
+  // Player is at (0, camY, 0) looking forward.
+  // Obstacles are boxes.
+  
+  for (let obs of obstacles) {
+    // Only check nearby obstacles
+    if (obs.z > -2 && obs.z < 2) {
+      
+      // Calculate obstacle screen position relative to camera
+      // This is a simplified 2D projection for collision
+      // X offset due to yaw
+      const relX = obs.x - (camYaw * 5); 
+      const relY = obs.y - camY;
+      
+      // Box bounds
+      const halfW = obs.w / 2;
+      const halfH = obs.h / 2;
+      
+      // Hitbox (player size approx 0.5)
+      if (Math.abs(relX) < halfW + 0.5 && Math.abs(relY) < halfH + 0.5) {
+         gameOver("💥 Столкновение!");
+         return;
+      }
+    }
+  }
+}
+
+// --- RENDERING ---
+
+function draw() {
+  const theme = THEMES[currentTheme];
+  
+  // Clear Background
+  ctx.fillStyle = theme.bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  
+  // Draw Floor/Lava if applicable
+  if (theme.floor !== null) {
+    ctx.fillStyle = currentTheme === 'forest' ? '#2d4a22' : '#003366';
+    // Simple horizon line perspective
+    const horizonY = canvas.height / 2 + (camPitch * 200) + (camY * 50);
+    ctx.fillRect(0, horizonY, canvas.width, canvas.height - horizonY);
+  }
+  
+  if (currentTheme === 'bridge') {
+    drawBridge();
+  }
+  
+  // Draw Particles
+  ctx.fillStyle = theme.particleColor;
+  for (let p of particles) {
+    // Project 3D to 2D
+    const scale = 100 / (p.z + 100);
+    if (scale <= 0) continue;
+    
+    const px = canvas.width/2 + (p.x - camYaw*10) * scale * 10;
+    const py = canvas.height/2 + (p.y - camY - camPitch*10) * scale * 10;
+    
+    // Cull behind camera
+    if (py > 0 && py < canvas.height && px > 0 && px < canvas.width) {
+       ctx.globalAlpha = Math.max(0, 1 - (p.z+10)/100);
+       ctx.beginPath();
+       ctx.arc(px, py, p.size * scale * 5, 0, Math.PI*2);
+       ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+  
+  // Draw Obstacles
+  for (let obs of obstacles) {
+    if (obs.z > 5 || obs.z < -100) continue;
+    
+    const scale = 100 / (obs.z + 100);
+    if (scale <= 0) continue;
+    
+    const px = canvas.width/2 + (obs.x - camYaw*10) * scale * 10;
+    const py = canvas.height/2 + (obs.y - camY - camPitch*10) * scale * 10;
+    const pw = obs.w * scale * 10;
+    const ph = obs.h * scale * 10;
+    
+    // Color by type
+    if (obs.type === 'meteor') ctx.fillStyle = '#aa5555';
+    else if (obs.type === 'coral') ctx.fillStyle = '#ff77aa';
+    else if (obs.type === 'plane') ctx.fillStyle = '#dddddd';
+    else if (obs.type === 'tree') ctx.fillStyle = '#225522';
+    else if (obs.type === 'rock') ctx.fillStyle = '#885533';
+    else ctx.fillStyle = '#ffffff';
+    
+    // Cull
+    if (py > -ph && py < canvas.height + ph && px > -pw && px < canvas.width + pw) {
+      ctx.fillRect(px - pw/2, py - ph/2, pw, ph);
+      // Border for depth
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+      ctx.strokeRect(px - pw/2, py - ph/2, pw, ph);
+    }
+  }
+}
+
+function drawBridge() {
+  // Draw Lava Glow
+  ctx.fillStyle = '#ff3300';
+  ctx.globalAlpha = 0.3;
+  ctx.fillRect(0, canvas.height/2, canvas.width, canvas.height/2);
+  ctx.globalAlpha = 1;
+  
+  // Draw Bridge Segments
+  ctx.strokeStyle = '#553311';
+  ctx.lineWidth = 2;
+  
+  for (let seg of bridgeSegments) {
+    // Project start point
+    const zStart = seg.z; 
+    const zEnd = seg.z - seg.len;
+    
+    // Simplified projection for bridge path
+    // We just draw lines connecting projected points
+    const sScale = 100 / (zStart + 100);
+    const eScale = 100 / (zEnd + 100);
+    
+    if (sScale <= 0 || eScale <= 0) continue;
+    
+    const sx = canvas.width/2 + (seg.x - camYaw*10) * sScale * 10;
+    const sy = canvas.height/2 + (0 - camY - camPitch*10) * sScale * 10;
+    
+    const ex = canvas.width/2 + (seg.x - camYaw*10) * eScale * 10; // Note: x changes along curve, simplified here
+    const ey = canvas.height/2 + (0 - camY - camPitch*10) * eScale * 10;
+    
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+  }
+}
+
+// --- UI INTERACTION ---
+
+const btnStart = document.getElementById('btn-start');
+const menu = document.getElementById('menu');
+const hud = document.getElementById('hud');
+const cursorEl = document.getElementById('cursor');
+const progressRing = document.getElementById('progress-ring');
+const statusMsg = document.getElementById('status-msg');
+
+let hoverTarget = null;
+let hoverTime = 0;
+
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.addEventListener('click', (e) => {
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    gameMode = btn.id.includes('vr') ? 'vr' : 'normal';
+  });
+});
+
+btnStart.addEventListener('click', () => {
+  menu.classList.add('hidden');
+  hud.style.display = 'block';
+  
+  isRunning = true;
+  isPaused = false;
+  score = 0;
+  camYaw = 0; camPitch = 0; camY = 0;
+  targetYaw = 0; targetPitch = 0;
+  gyroInitialized = false;
+  
+  spawnObstacles();
+  
+  if (gameMode === 'vr') {
+    requestGyro();
+    // Try fullscreen
+    if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(e => console.log("FS failed", e));
+    }
+    // Lock orientation landscape if possible
+    if (screen.orientation && screen.orientation.lock) {
+      screen.orientation.lock('landscape').catch(() => {});
+    }
+  }
+});
+
+// Level Buttons
+document.querySelectorAll('.level-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.level-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentTheme = btn.dataset.theme;
+    spawnObstacles(); // Reset world
+  });
+});
+
+// Speed Buttons
+document.querySelectorAll('.speed-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    speedLevel = parseInt(btn.dataset.speed);
+  });
+});
+
+// Pause Button
+document.getElementById('btn-pause').addEventListener('click', () => {
+  isPaused = !isPaused;
+  document.getElementById('btn-pause').innerText = isPaused ? "▶ ИГРАТЬ" : "⏸ ПАУЗА";
+});
+
+// Exit Button
+document.getElementById('btn-exit').addEventListener('click', () => {
+  location.reload(); // Simple reset
+});
+
+// Fullscreen Toggle
+document.getElementById('btn-fullscreen').addEventListener('click', () => {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen().catch(()=>{});
+  } else {
+    document.exitFullscreen().catch(()=>{});
+  }
+});
+
+// Hover Logic for VR Cursor
+function checkHover() {
+  if (gameMode !== 'vr' || !isRunning) return;
+  
+  // Calculate where cursor "points" based on head tilt
+  // Center is 0,0. Tilt maps to pixel offset
+  const offsetX = camYaw * 200; 
+  const offsetY = camPitch * 200;
+  
+  const cx = window.innerWidth / 2 + offsetX;
+  const cy = window.innerHeight / 2 + offsetY;
+  
+  // Update visual cursor position (optional, usually stays center in VR, 
+  // but for this implementation we move the DOM element to show where it points)
+  cursorEl.style.left = cx + 'px';
+  cursorEl.style.top = cy + 'px';
+  
+  // Find hovered button
+  const elements = document.elementsFromPoint(cx, cy);
+  let foundBtn = null;
+  
+  for (let el of elements) {
+    if (el.classList.contains('level-btn') || el.classList.contains('speed-btn') || el.classList.contains('ctrl-btn')) {
+      foundBtn = el;
+      break;
+    }
+  }
+  
+  if (foundBtn) {
+    cursorEl.classList.add('hovering');
+    
+    // Auto-pause for speed selection
+    if (foundBtn.classList.contains('speed-btn') && !isPaused) {
+       isPaused = true;
+       statusMsg.style.display = 'block';
+       document.getElementById('btn-pause').innerText = "▶ ИГРАТЬ";
+    }
+    
+    if (hoverTarget !== foundBtn) {
+      hoverTarget = foundBtn;
+      hoverTime = 0;
+    } else {
+      hoverTime += 0.016;
+      
+      // Progress Ring Animation
+      const duration = foundBtn.classList.contains('speed-btn') ? 3.0 : 1.0;
+      const progress = Math.min(hoverTime / duration, 1);
+      
+      // Rotate border trick for ring
+      progressRing.style.opacity = 1;
+      progressRing.style.transform = `translate(-50%, -50%) rotate(${progress * 360}deg)`;
+      // Simpler: change border color intensity or use conic gradient via background
+      progressRing.style.background = `conic-gradient(#ff0 ${progress * 360}deg, transparent 0)`;
+      progressRing.style.border = 'none'; // Hide static border
+      
+      if (progress >= 1) {
+        foundBtn.click();
+        hoverTime = 0;
+        hoverTarget = null;
+        progressRing.style.opacity = 0;
+        
+        // Resume after speed select
+        if (foundBtn.classList.contains('speed-btn')) {
+          setTimeout(() => {
+            isPaused = false;
+            statusMsg.style.display = 'none';
+            document.getElementById('btn-pause').innerText = "⏸ ПАУЗА";
+          }, 1000);
+        }
+      }
+    }
+  } else {
+    cursorEl.classList.remove('hovering');
+    hoverTarget = null;
+    hoverTime = 0;
+    progressRing.style.opacity = 0;
+    // Don't auto-unpause if moved away from speed button immediately? 
+    // Better to keep paused until timeout or manual unpause
+  }
+}
+
+function gameOver(msg) {
+  isRunning = false;
+  alert(msg + "\nОчки: " + score);
+  location.reload();
+}
+
+// Main Loop
+function loop() {
+  update();
+  draw();
+  checkHover();
+  requestAnimationFrame(loop);
+}
+
+loop();
+
+</script>
+</body>
+</html>
