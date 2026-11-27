@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a84ff">
+<title>Помощник</title>
+<style>
+  :root {
+    --ios-blue: #0a84ff;
+    --ios-green: #30d158;
+    --ios-orange: #ff9f0a;
+    --ios-red: #ff453a;
+    --ios-purple: #bf5af2;
+    --ios-pink: #ff375f;
+    --ios-teal: #5ac8fa;
+    --ios-yellow: #ffd60a;
+    --ios-bg: #f2f2f7;
+    --ios-label: #000;
+    --ios-material: rgba(255, 255, 255, 0.72);
+    --ios-material-thick: rgba(255, 255, 255, 0.88);
+    --radius-lg: 28px;
+    --radius-md: 18px;
+    --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  }
+
+  * {
+    margin: 0; padding: 0; box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none; user-select: none;
+  }
+
+  html, body {
+    height: 100%; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    color: var(--ios-label); background: #000;
+    touch-action: pan-y; -webkit-font-smoothing: antialiased;
+  }
+
+  .bg {
+    position: fixed; inset: 0; z-index: 0; overflow: hidden;
+    background: linear-gradient(135deg, #ffd6e7 0%, #c7ceff 35%, #a8edea 70%, #fed6e3 100%);
+  }
+  .bg::before, .bg::after {
+    content: ""; position: absolute; border-radius: 50%;
+    filter: blur(60px); opacity: 0.7;
+    animation: float 18s ease-in-out infinite;
+  }
+  .bg::before {
+    width: 55vmax; height: 55vmax;
+    background: radial-gradient(circle, #ff6ec4 0%, transparent 70%);
+    top: -20vmax; left: -15vmax;
+  }
+  .bg::after {
+    width: 60vmax; height: 60vmax;
+    background: radial-gradient(circle, #7873f5 0%, transparent 70%);
+    bottom: -25vmax; right: -20vmax;
+    animation-delay: -9s;
+  }
+  .blob3 {
+    position: absolute; width: 45vmax; height: 45vmax;
+    border-radius: 50%;
+    background: radial-gradient(circle, #4facfe 0%, transparent 70%);
+    filter: blur(70px); opacity: 0.55;
+    top: 30%; left: 40%;
+    animation: float 22s ease-in-out infinite -5s;
+  }
+  @keyframes float {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    33% { transform: translate(8vmax, -6vmax) scale(1.1); }
+    66% { transform: translate(-6vmax, 4vmax) scale(0.95); }
+  }
+
+  #app {
+    position: relative; z-index: 1;
+    display: flex; flex-direction: column;
+    height: 100vh; height: 100dvh;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  header {
+    padding: 14px 20px 8px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .title {
+    font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em;
+    color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,0.15);
+  }
+  .pill {
+    padding: 6px 14px;
+    background: var(--ios-material);
+    backdrop-filter: blur(30px) saturate(180%);
+    -webkit-backdrop-filter: blur(30px) saturate(180%);
+    border-radius: 100px; font-size: 0.85rem; font-weight: 600;
+    border: 0.5px solid rgba(255,255,255,0.5);
+    box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+  }
+
+  main {
+    flex: 1; position: relative;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 10px 20px; overflow: hidden;
+  }
+
+  .card-wrap {
+    position: relative;
+    width: 100%; max-width: 420px;
+    aspect-ratio: 3 / 4;
+    perspective: 1200px;
+  }
+
+  .card {
+    position: absolute; inset: 0;
+    background: var(--ios-material-thick);
+    backdrop-filter: blur(40px) saturate(180%);
+    -webkit-backdrop-filter: blur(40px) saturate(180%);
+    border-radius: var(--radius-lg);
+    border: 0.5px solid rgba(255,255,255,0.6);
+    box-shadow: 0 20px 60px rgba(0,0,0,0.18), 0 4px 12px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.8);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 20px;
+    transition: transform .55s var(--spring), opacity .4s var(--ease);
+    will-change: transform, opacity;
+  }
+
+  /* ===== БОЛЬШАЯ ИКОНКА ===== */
+  .card .icon {
+    width: 80%;
+    max-width: 320px;
+    aspect-ratio: 1;
+    margin-bottom: 18px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 36px;
+    background: linear-gradient(145deg, #ffffff, #f0f4fa);
+    box-shadow:
+      0 10px 30px rgba(0,0,0,0.10),
+      inset 0 2px 0 rgba(255,255,255,1),
+      inset 0 -4px 10px rgba(0,0,0,0.04);
+    padding: 14%;
+  }
+  .card .icon svg {
+    width: 100%; height: 100%;
+  }
+
+  .card .label {
+    font-size: clamp(1.8rem, 6vw, 2.4rem);
+    font-weight: 700; letter-spacing: -0.02em;
+    text-align: center; color: var(--ios-label); line-height: 1.15;
+  }
+
+  .card.current { transform: translateX(0) scale(1); opacity: 1; z-index: 2; }
+  .card.prev    { transform: translateX(-110%) scale(0.9) rotateY(20deg); opacity: 0; z-index: 1; }
+  .card.next    { transform: translateX(110%) scale(0.9) rotateY(-20deg); opacity: 0; z-index: 1; }
+
+  .dots {
+    display: flex; gap: 8px; margin-top: 20px;
+    padding: 8px 14px;
+    background: var(--ios-material);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    border-radius: 100px;
+    border: 0.5px solid rgba(255,255,255,0.4);
+  }
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: rgba(0,0,0,0.25);
+    transition: all .3s var(--ease);
+  }
+  .dot.active { width: 22px; border-radius: 4px; background: var(--ios-blue); }
+
+  footer {
+    padding: 10px 14px 14px; margin: 0 12px 12px;
+    background: var(--ios-material);
+    backdrop-filter: blur(40px) saturate(180%);
+    -webkit-backdrop-filter: blur(40px) saturate(180%);
+    border-radius: var(--radius-lg);
+    border: 0.5px solid rgba(255,255,255,0.5);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.12);
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+  }
+  .btn {
+    padding: 12px 4px 10px; border: none; border-radius: var(--radius-md);
+    background: transparent; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    transition: transform .15s var(--ease), background .2s;
+  }
+  .btn:active { transform: scale(0.92); background: rgba(0,0,0,0.05); }
+  .btn .ico { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; }
+  .btn .ico svg { width: 26px; height: 26px; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+  .btn .lbl { font-size: 0.68rem; font-weight: 500; letter-spacing: -0.01em; }
+  .btn.repeat .ico svg  { stroke: var(--ios-green); }
+  .btn.repeat .lbl      { color: var(--ios-green); }
+  .btn.louder .ico svg  { stroke: var(--ios-orange); }
+  .btn.louder .lbl      { color: var(--ios-orange); }
+  .btn.quieter .ico svg { stroke: var(--ios-teal); }
+  .btn.quieter .lbl     { color: #0a84ff; }
+  .btn.fs .ico svg      { stroke: var(--ios-purple); }
+  .btn.fs .lbl          { color: var(--ios-purple); }
+
+  .toast {
+    position: fixed; top: calc(env(safe-area-inset-top) + 60px);
+    left: 50%; transform: translateX(-50%) translateY(-20px);
+    background: rgba(30,30,30,0.85);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    color: #fff; padding: 10px 20px; border-radius: 100px;
+    font-size: 0.9rem; font-weight: 500; opacity: 0;
+    transition: all .3s var(--ease); pointer-events: none; z-index: 100;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .vol-bar {
+    position: fixed; top: calc(env(safe-area-inset-top) + 110px);
+    left: 50%; transform: translateX(-50%);
+    width: 200px; height: 4px;
+    background: rgba(0,0,0,0.15); border-radius: 2px;
+    overflow: hidden; opacity: 0; transition: opacity .3s; z-index: 99;
+  }
+  .vol-bar.show { opacity: 1; }
+  .vol-bar-fill {
+    height: 100%; background: var(--ios-orange);
+    border-radius: 2px; transition: width .2s var(--ease);
+  }
+
+  @media (max-width: 380px) {
+    .card .icon { width: 75%; padding: 12%; }
+    .title { font-size: 1.35rem; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg"><div class="blob3"></div></div>
+
+<div id="app">
+  <header>
+    <div class="title">Помощник</div>
+    <div class="pill" id="counter">1 / 8</div>
+  </header>
+
+  <main id="stage">
+    <div class="card-wrap" id="cardWrap"></div>
+    <div class="dots" id="dots"></div>
+  </main>
+
+  <footer>
+    <button class="btn repeat" id="btnRepeat" aria-label="Повторить">
+      <span class="ico"><svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 014-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 01-4 4H3"/></svg></span>
+      <span class="lbl">Повторить</span>
+    </button>
+    <button class="btn louder" id="btnLouder" aria-label="Громче">
+      <span class="ico"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7"/><path d="M19 5a9 9 0 010 14"/></svg></span>
+      <span class="lbl">Громче</span>
+    </button>
+    <button class="btn quieter" id="btnQuieter" aria-label="Тише">
+      <span class="ico"><svg viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg></span>
+      <span class="lbl">Тише</span>
+    </button>
+    <button class="btn fs" id="btnFs" aria-label="Полный экран">
+      <span class="ico"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 00-2 2v3"/><path d="M21 8V5a2 2 0 00-2-2h-3"/><path d="M3 16v3a2 2 0 002 2h3"/><path d="M16 21h3a2 2 0 002-2v-3"/></svg></span>
+      <span class="lbl">На весь экран</span>
+    </button>
+  </footer>
+</div>
+
+<div class="vol-bar" id="volBar"><div class="vol-bar-fill" id="volFill"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============ ДАННЫЕ — КРУПНЫЕ ПОНЯТНЫЕ ИКОНКИ ============ */
+const cards = [
+  {
+    label: "Хочу есть",
+    svg: `<svg viewBox="0 0 200 200">
+      <defs>
+        <linearGradient id="gFood" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#ff9f0a"/>
+          <stop offset="1" stop-color="#ff6b00"/>
+        </linearGradient>
+        <linearGradient id="gPlate" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#ffffff"/>
+          <stop offset="1" stop-color="#e5e9f0"/>
+        </linearGradient>
+      </defs>
+      <!-- тарелка -->
+      <ellipse cx="100" cy="140" rx="80" ry="22" fill="#00000020"/>
+      <ellipse cx="100" cy="130" rx="78" ry="38" fill="url(#gPlate)" stroke="#c8ced8" stroke-width="2"/>
+      <ellipse cx="100" cy="125" rx="60" ry="28" fill="#fff" stroke="#d8dee8" stroke-width="1.5"/>
+      <!-- еда на тарелке -->
+      <ellipse cx="100" cy="118" rx="38" ry="14" fill="#ffb84d"/>
+      <ellipse cx="88" cy="112" rx="12" ry="8" fill="#ff6b3d"/>
+      <ellipse cx="112" cy="112" rx="12" ry="8" fill="#7ed957"/>
+      <circle cx="100" cy="108" r="6" fill="#ff4d4d"/>
+      <!-- вилка -->
+      <g transform="translate(30, 30) rotate(-20)">
+        <rect x="0" y="0" width="6" height="70" rx="3" fill="#8a94a6"/>
+        <rect x="-6" y="-20" width="4" height="25" rx="2" fill="#8a94a6"/>
+        <rect x="0" y="-20" width="4" height="25" rx="2" fill="#8a94a6"/>
+        <rect x="6" y="-20" width="4" height="25" rx="2" fill="#8a94a6"/>
+      </g>
+      <!-- нож -->
+      <g transform="translate(160, 30) rotate(20)">
+        <rect x="0" y="0" width="6" height="70" rx="3" fill="#8a94a6"/>
+        <path d="M-3 -22 L3 -22 L6 5 L-6 5 Z" fill="#b8c0cc"/>
+      </g>
+    </svg>`
+  },
+  {
+    label: "Хочу пить",
+    svg: `<svg viewBox="0 0 200 200">
+      <defs>
+        <linearGradient id="gWater" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#5ac8fa"/>
+          <stop offset="1" stop-color="#0a84ff"/>
+        </linearGradient>
+        <linearGradient id="gGlass" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#ffffff" stop-opacity="0.6"/>
+          <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.1"/>
+          <stop offset="1" stop-color="#ffffff" stop-opacity="0.4"/>
+        </linearGradient>
+      </defs>
+      <!-- тень -->
+      <ellipse cx="100" cy="175" rx="55" ry="8" fill="#00000020"/>
+      <!-- стакан -->
+      <path d="M55 50 L145 50 L135 170 Q135 175 130 175 L70 175 Q65 175 65 170 Z" fill="#e8f4ff" stroke="#0a84ff" stroke-width="3"/>
+      <!-- вода -->
+      <path d="M60 80 L140 80 L132 168 Q132 172 128 172 L72 172 Q68 172 68 168 Z" fill="url(#gWater)"/>
+      <!-- волны -->
+      <path d="M65 90 Q80 85 95 90 T135 90" stroke="#ffffff" stroke-width="2" fill="none" opacity="0.7"/>
+      <path d="M68 105 Q85 100 100 105 T132 105" stroke="#ffffff" stroke-width="1.5" fill="none" opacity="0.5"/>
+      <!-- блик -->
+      <path d="M70 60 L72 160" stroke="#ffffff" stroke-width="4" opacity="0.6" stroke-linecap="round"/>
+      <!-- пузырьки -->
+      <circle cx="90" cy="130" r="4" fill="#ffffff" opacity="0.8"/>
+      <circle cx="110" cy="150" r="3" fill="#ffffff" opacity="0.8"/>
+      <circle cx="100" cy="115" r="2.5" fill="#ffffff" opacity="0.8"/>
+      <!-- трубочка -->
+      <rect x="115" y="25" width="6" height="80" rx="3" fill="#ff375f" transform="rotate(15 118 65)"/>
+    </svg>`
+  },
+  {
+    label: "Хочу гулять",
+    svg: `<svg viewBox="0 0 200 200">
+      <defs>
+        <linearGradient id="gSky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#87ceeb"/>
+          <stop offset="1" stop-color="#e0f4ff"/>
+        </linearGradient>
+        <linearGradient id="gTree" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#4ade80"/>
+          <stop offset="1" stop-color="#16a34a"/>
+        </linearGradient>
+      </defs>
+      <!-- небо -->
+      <rect x="10" y="10" width="180" height="180" rx="30" fill="url(#gSky)"/>
+      <!-- солнце -->
+      <circle cx="150" cy="50" r="22" fill="#ffd60a"/>
+      <g stroke="#ffd60a" stroke-width="3" stroke-linecap="round">
+        <line x1="150" y1="18" x2="150" y2="10"/>
+        <line x1="150" y1="82" x2="150" y2="90"/>
+        <line x1="118" y1="50" x2="110" y2="50"/>
+        <line x1="182" y1="50" x2="190" y2="50"/>
+        <line x1="127" y1="27" x2="121" y2="21"/>
+        <line x1="173" y1="73" x2="179" y2="79"/>
+        <line x1="127" y1="73" x2="121" y2="79"/>
+        <line x1="173" y1="27" x2="179" y2="21"/>
+      </g>
+      <!-- облако -->
+      <g fill="#ffffff" opacity="0.9">
+        <ellipse cx="50" cy="45" rx="18" ry="10"/>
+        <ellipse cx="65" cy="40" rx="14" ry="9"/>
+        <ellipse cx="40" cy="42" rx="10" ry="7"/>
+      </g>
+      <!-- земля -->
+      <ellipse cx="100" cy="175" rx="90" ry="20" fill="#86efac"/>
+      <!-- дерево -->
+      <rect x="58" y="120" width="10" height="40" fill="#92400e"/>
+      <circle cx="63" cy="110" r="25" fill="url(#gTree)"/>
+      <circle cx="50" cy="118" r="15" fill="url(#gTree)"/>
+      <circle cx="76" cy="118" r="15" fill="url(#gTree)"/>
+      <!-- человечек -->
+      <circle cx="130" cy="110" r="10" fill="#fbbf24"/>
+      <rect x="124" y="120" width="12" height="22" rx="4" fill="#ef4444"/>
+      <rect x="124" y="142" width="5" height="18" fill="#1e3a8a"/>
+      <rect x="131" y="142" width="5" height="18" fill="#1e3a8a"/>
+      <rect x="118" y="125" width="6" height="14" rx="2" fill="#fbbf24"/>
+      <rect x="136" y="125" width="6" height="14" rx="2" fill="#fbbf24"/>
+    </svg>`
+  },
+  {
+    label: "Хочу в туалет",
+    svg: `<svg viewBox="0 0 200 200">
+      <defs>
+        <linearGradient id="gToilet" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#ffffff"/>
+          <stop offset="1" stop-color="#d1d5db"/>
+        </linearGradient>
+      </defs>
+      <!-- тень -->
+      <ellipse cx="100" cy="180" rx="60" ry="8" fill="#00000020"/>
+      <!-- бачок -->
+      <rect x="65" y="30" width="70" height="35" rx="6" fill="url(#gToilet)" stroke="#9ca3af" stroke-width="2"/>
+      <rect x="95" y="38" width="10" height="18" rx="2" fill="#9ca3af"/>
+      <!-- унитаз верх -->
+      <path d="M55 65 L145 65 L140 110 Q140 130 100 130 Q60 130 60 110 Z" fill="url(#gToilet)" stroke="#9ca3af" stroke-width="2.5"/>
+      <!-- сиденье -->
+      <ellipse cx="100" cy="95" rx="35" ry="18" fill="#e5e7eb" stroke="#9ca3af" stroke-width="2"/>
+      <ellipse cx="100" cy="95" rx="25" ry="12" fill="#bfdbfe"/>
+      <!-- основание -->
+      <path d="M75 125 L125 125 L120 175 Q120 180 115 180 L85 180 Q80 180 80 175 Z" fill="url(#gToilet)" stroke="#9ca3af" stroke-width="2.5"/>
+      <!-- крышка бачка -->
+      <rect x="60" y="25" width="80" height="10" rx="3" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1.5"/>
+    </svg>`
+  },
+  {
+    label: "Болит голова",
+    svg: `<svg viewBox="0 0 200 200">
+      <defs>
+        <radialGradient id="gFace" cx="0.5" cy="0.4" r="0.6">
+          <stop offset="0" stop-color="#fde68a"/>
+          <stop offset="1" stop-color="#fbbf24"/>
+        </radialGradient>
+      </defs>
+      <!-- лицо -->
+      <circle cx="100" cy="105" r="65" fill="url(#gFace)" stroke="#d97706" stroke-width="2"/>
+      <!-- глаза закрыты (боль) -->
+      <path d="M65 95 Q75 88 85 95" stroke="#783502" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+      <path d="M115 95 Q125 88 135 95" stroke="#783502" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+      <!-- брови сдвинуты -->
+      <path d="M62 80 Q75 75 88 82" stroke="#783502" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <path d="M112 82 Q125 75 138 80" stroke="#783502" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <!-- рот грустный -->
+      <path d="M78 135 Q100 120 122 135" stroke="#783502" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+      <!-- молнии боли -->
+      <g fill="#ef4444" stroke="#991b1b" stroke-width="1.5" stroke-linejoin="round">
+        <path d="M35 45 L50 55 L42 62 L58 75 L45 72 L52 85 L30 65 L42 62 L28 52 Z"/>
+        <path d="M165 45 L150 55 L158 62 L142 75 L155 72 L148 85 L170 65 L158 62 L172 52 Z"/>
+        <path d="M100 15 L108 30 L100 32 L110 48 L95 38 L102 35 L92 22 Z"/>
+      </g>
+      <!-- звёздочки -->
+      <g fill="#fbbf24">
+        <circle cx="25" cy="95" r="3"/>
+        <circle cx="175" cy="95" r="3"/>
+        <circle cx="30" cy="130" r="2.5"/>
+        <circle cx="170" cy="130" r="2.5"/>
+      </g>
+    </svg>`
+  },
+  {
+    label: "Включи телевизор",
+    svg: `<svg viewBox="0 0 200 200">
+      <defs>
+        <linearGradient id="gTV" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#4b5563"/>
+          <stop offset="1" stop-color="#1f2937"/>
+        </linearGradient>
+        <linearGradient id="gScreen" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#60a5fa"/>
+          <stop offset="1" stop-color="#2563eb"/>
+        </linearGradient>
+      </defs>
+      <!-- антенна -->
+      <line x1="80" y1="35" x2="55" y2="15" stroke="#6b7280" stroke-width="3" stroke-linecap="round"/>
+      <line x1="120" y1="35" x2="145" y2="15" stroke="#6b7280" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="55" cy="15" r="4" fill="#ef4444"/>
+      <circle cx="145" cy="15" r="4" fill="#ef4444"/>
+      <!-- корпус -->
+      <rect x="25" y="35" width="150" height="110" rx="12" fill="url(#gTV)" stroke="#111827" stroke-width="2"/>
+      <!-- экран -->
+      <rect x="35" y="45" width="130" height="90" rx="6" fill="url(#gScreen)"/>
+      <!-- блик на экране -->
+      <path d="M40 50 L70 50 L50 130 L40 130 Z" fill="#ffffff" opacity="0.15"/>
+      <!-- кнопка Play -->
+      <circle cx="100" cy="90" r="22" fill="#ffffff" opacity="0.25"/>
+      <polygon points="92,78 92,102 114,90" fill="#ffffff"/>
+      <!-- подставка -->
+      <rect x="85" y="145" width="30" height="8" fill="#374151"/>
+      <rect x="60" y="153" width="80" height="6" rx="3" fill="#4b5563"/>
+      <!-- индикатор -->
+      <circle cx="160" cy="138" r="3" fill="#10b981"/>
+    </svg>`
+  },
+  {
+    label: "Включи радио",
+    svg: `<svg viewBox="0 0 200 200">
+      <defs>
+        <linearGradient id="gRadio" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#a78bfa"/>
+          <stop offset="1" stop-color="#7c3aed"/>
+        </linearGradient>
+      </defs>
+      <!-- антенна -->
+      <line x1="55" y1="55" x2="35" y2="20" stroke="#6b7280" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="35" cy="20" r="4" fill="#ef4444"/>
+      <!-- волны радио -->
+      <g stroke="#fbbf24" stroke-width="2.5" fill="none" stroke-linecap="round">
+        <path d="M155 35 Q170 30 170 45"/>
+        <path d="M150 28 Q175 22 175 50"/>
+        <path d="M145 20 Q180 15 180 55"/>
+      </g>
+      <!-- корпус -->
+      <rect x="25" y="55" width="150" height="110" rx="16" fill="url(#gRadio)" stroke="#5b21b6" stroke-width="2"/>
+      <!-- динамик -->
+      <circle cx="75" cy="110" r="35" fill="#1f2937"/>
+      <circle cx="75" cy="110" r="28" fill="#374151"/>
+      <circle cx="75" cy="110" r="20" fill="#4b5563"/>
+      <circle cx="75" cy="110" r="8" fill="#1f2937"/>
+      <!-- сетка динамика -->
+      <g stroke="#1f2937" stroke-width="1" opacity="0.5">
+        <line x1="50" y1="110" x2="100" y2="110"/>
+        <line x1="75" y1="85" x2="75" y2="135"/>
+      </g>
+      <!-- шкала -->
+      <rect x="120" y="75" width="45" height="18" rx="3" fill="#fde68a"/>
+      <line x1="135" y1="78" x2="135" y2="90" stroke="#ef4444" stroke-width="2"/>
+      <g stroke="#92400e" stroke-width="1">
+        <line x1="125" y1="93" x2="125" y2="88"/>
+        <line x1="135" y1="93" x2="135" y2="88"/>
+        <line x1="145" y1="93" x2="145" y2="88"/>
+        <line x1="155" y1="93" x2="155" y2="88"/>
+      </g>
+      <!-- ручки -->
+      <circle cx="130" cy="130" r="10" fill="#1f2937"/>
+      <circle cx="130" cy="130" r="6" fill="#4b5563"/>
+      <circle cx="155" cy="130" r="10" fill="#1f2937"/>
+      <circle cx="155" cy="130" r="6" fill="#4b5563"/>
+    </svg>`
+  },
+  {
+    label: "Хочу поспать",
+    svg: `<svg viewBox="0 0 200 200">
+      <defs>
+        <linearGradient id="gNight" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#1e3a8a"/>
+          <stop offset="1" stop-color="#312e81"/>
+        </linearGradient>
+        <linearGradient id="gMoon" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#fef3c7"/>
+          <stop offset="1" stop-color="#fbbf24"/>
+        </linearGradient>
+      </defs>
+      <!-- ночное небо -->
+      <rect x="10" y="10" width="180" height="180" rx="30" fill="url(#gNight)"/>
+      <!-- луна -->
+      <circle cx="145" cy="55" r="25" fill="url(#gMoon)"/>
+      <circle cx="155" cy="48" r="22" fill="url(#gNight)"/>
+      <!-- звёзды -->
+      <g fill="#fef3c7">
+        <circle cx="40" cy="35" r="2"/>
+        <circle cx="70" cy="25" r="1.5"/>
+        <circle cx="95" cy="45" r="2"/>
+        <circle cx="110" cy="30" r="1.5"/>
+        <circle cx="30" cy="65" r="1.5"/>
+        <circle cx="175" cy="80" r="2"/>
+      </g>
+      <!-- кровать -->
+      <rect x="20" y="115" width="160" height="50" rx="8" fill="#92400e"/>
+      <rect x="20" y="110" width="160" height="20" rx="6" fill="#b45309"/>
+      <!-- матрас -->
+      <rect x="25" y="105" width="150" height="25" rx="6" fill="#f3f4f6"/>
+      <!-- одеяло -->
+      <path d="M30 120 Q100 110 170 120 L170 140 Q100 135 30 140 Z" fill="#60a5fa"/>
+      <path d="M30 120 Q100 110 170 120" stroke="#3b82f6" stroke-width="2" fill="none"/>
+      <!-- подушка -->
+      <ellipse cx="55" cy="105" rx="28" ry="10" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+      <!-- голова -->
+      <circle cx="55" cy="100" r="14" fill="#fde68a"/>
+      <!-- закрытые глаза -->
+      <path d="M48 98 Q52 96 56 98" stroke="#783502" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <path d="M58 98 Q62 96 66 98" stroke="#783502" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <!-- Zzz -->
+      <g font-family="-apple-system, sans-serif" font-weight="900" fill="#fbbf24">
+        <text x="90" y="80" font-size="28">Z</text>
+        <text x="115" y="65" font-size="20">z</text>
+        <text x="135" y="55" font-size="14">z</text>
+      </g>
+    </svg>`
+  }
+];
+
+/* ============ СОСТОЯНИЕ ============ */
+let current = 0;
+let volume = parseFloat(localStorage.getItem('vol') ?? '1');
+let holdTimer = null;
+let volBarTimer = null;
+
+/* ============ РЕНДЕР ============ */
+const cardWrap = document.getElementById('cardWrap');
+const dotsEl = document.getElementById('dots');
+const counter = document.getElementById('counter');
+
+function render() {
+  cardWrap.innerHTML = '';
+  dotsEl.innerHTML = '';
+  cards.forEach((c, i) => {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.dataset.index = i;
+    el.innerHTML = `<div class="icon">${c.svg}</div><div class="label">${c.label}</div>`;
+    el.addEventListener('click', () => { if (i === current) speak(c.label); });
+    cardWrap.appendChild(el);
+
+    const dot = document.createElement('div');
+    dot.className = 'dot';
+    dot.addEventListener('click', () => { current = i; updatePositions(); });
+    dotsEl.appendChild(dot);
+  });
+  updatePositions(false);
+}
+
+function updatePositions(announce = true) {
+  document.querySelectorAll('.card').forEach((el, i) => {
+    el.classList.remove('current', 'prev', 'next');
+    if (i === current) el.classList.add('current');
+    else if (i < current) el.classList.add('prev');
+    else el.classList.add('next');
+  });
+  document.querySelectorAll('.dot').forEach((d, i) => d.classList.toggle('active', i === current));
+  counter.textContent = `${current + 1} / ${cards.length}`;
+  if (navigator.vibrate) navigator.vibrate(8);
+  if (announce) speak(cards[current].label);
+}
+
+/* ============ НАВИГАЦИЯ ============ */
+function goNext() { if (current < cards.length - 1) { current++; updatePositions(); } }
+function goPrev() { if (current > 0) { current--; updatePositions(); } }
+
+/* ============ СВАЙПЫ ============ */
+let touchStartX = 0, touchStartY = 0, swiping = false;
+const stage = document.getElementById('stage');
+stage.addEventListener('touchstart', e => {
+  touchStartX = e.touches[0].clientX;
+  touchStartY = e.touches[0].clientY;
+  swiping = true;
+}, { passive: true });
+stage.addEventListener('touchend', e => {
+  if (!swiping) return;
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  const dy = e.changedTouches[0].clientY - touchStartY;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+    if (dx < 0) goNext(); else goPrev();
+  }
+  swiping = false;
+});
+
+/* ============ ОЗВУЧКА ============ */
+let voices = [];
+function loadVoices() { voices = window.speechSynthesis?.getVoices() || []; }
+if ('speechSynthesis' in window) {
+  loadVoices();
+  window.speechSynthesis.onvoiceschanged = loadVoices;
+}
+
+function speak(text) {
+  if (!('speechSynthesis' in window)) { showToast('Озвучка не поддерживается'); return; }
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'ru-RU'; u.rate = 0.9; u.pitch = 1.0; u.volume = volume;
+  const ru = voices.find(v => v.lang && v.lang.startsWith('ru')) || voices.find(v => /ru/i.test(v.name));
+  if (ru) u.voice = ru;
+  window.speechSynthesis.speak(u);
+}
+
+/* ============ КНОПКИ ============ */
+document.getElementById('btnRepeat').addEventListener('click', () => speak(cards[current].label));
+
+const btnLouder = document.getElementById('btnLouder');
+const btnQuieter = document.getElementById('btnQuieter');
+const volBar = document.getElementById('volBar');
+const volFill = document.getElementById('volFill');
+
+function updateVolUI() {
+  volFill.style.width = (volume * 100) + '%';
+  volBar.classList.add('show');
+  clearTimeout(volBarTimer);
+  volBarTimer = setTimeout(() => volBar.classList.remove('show'), 1200);
+  localStorage.setItem('vol', volume.toFixed(2));
+}
+
+function startLouder() {
+  volume = Math.min(1, volume + 0.1);
+  updateVolUI();
+  speak(cards[current].label);
+  holdTimer = setInterval(() => {
+    if (volume < 1) { volume = Math.min(1, volume + 0.04); updateVolUI(); }
+  }, 200);
+}
+function stopLouder() { clearInterval(holdTimer); }
+
+['mousedown', 'touchstart'].forEach(ev =>
+  btnLouder.addEventListener(ev, e => { e.preventDefault(); startLouder(); })
+);
+['mouseup', 'mouseleave', 'touchend', 'touchcancel'].forEach(ev =>
+  btnLouder.addEventListener(ev, stopLouder)
+);
+
+btnQuieter.addEventListener('click', () => {
+  volume = Math.max(0.1, volume - 0.1);
+  updateVolUI();
+});
+
+document.getElementById('btnFs').addEventListener('click', () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+  else document.exitFullscreen?.();
+});
+
+/* ============ ТОСТ ============ */
+const toast = document.getElementById('toast');
+let toastTimer;
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 1800);
+}
+
+/* ============ КЛАВИАТУРА ============ */
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') goNext();
+  else if (e.key === 'ArrowLeft') goPrev();
+  else if (e.key === ' ') { e.preventDefault(); speak(cards[current].label); }
+});
+
+/* ============ GAMEPAD ============ */
+let prevBtns = {};
+window.addEventListener('gamepadconnected', e => showToast('🎮 ' + e.gamepad.id.slice(0, 30)));
+window.addEventListener('gamepaddisconnected', () => showToast('🎮 отключён'));
+
+function pollGamepads() {
+  const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (const gp of gps) {
+    if (!gp) continue;
+    gp.buttons.forEach((b, i) => {
+      const key = gp.index + ':' + i;
+      const was = prevBtns[key] || false;
+      const now = b.pressed;
+      if (now && !was) {
+        if (i === 0) speak(cards[current].label);
+        else if (i === 1) { volume = Math.min(1, volume + 0.1); updateVolUI(); speak(cards[current].label); }
+        else if (i === 2) { volume = Math.max(0.1, volume - 0.1); updateVolUI(); }
+        else if (i === 3) { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.(); else document.exitFullscreen?.(); }
+        else if (i === 4 || i === 14) goPrev();
+        else if (i === 5 || i === 15) goNext();
+      }
+      prevBtns[key] = now;
+    });
+    const ax = gp.axes[0] || 0;
+    if (Math.abs(ax) > 0.7) {
+      if (!prevBtns['ax' + gp.index]) {
+        if (ax > 0) goNext(); else goPrev();
+        prevBtns['ax' + gp.index] = true;
+      }
+    } else prevBtns['ax' + gp.index] = false;
+  }
+  requestAnimationFrame(pollGamepads);
+}
+requestAnimationFrame(pollGamepads);
+
+/* ============ СТАРТ ============ */
+render();
+updateVolUI();
+document.body.addEventListener('click', function first() {
+  speak(cards[current].label);
+  document.body.removeEventListener('click', first);
+}, { once: true });
+</script>
+</body>
+</html>
