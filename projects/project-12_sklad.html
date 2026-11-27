@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>ПВЗ — раскладка товаров | головоломка с коробками</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; font-family: 'Segoe UI', system-ui, sans-serif;
+    background: linear-gradient(160deg,#2b1d12,#4a3423);
+    color: #f0e6d8; min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center; padding: 10px;
+    overflow-x: hidden;
+  }
+  h1 { margin: 4px 0 2px; font-size: 20px; letter-spacing: .5px; text-align:center; }
+  h1 small { display:block; font-size: 12px; font-weight: 400; opacity:.65; margin-top:3px; }
+  .hud {
+    display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;
+    background: rgba(0,0,0,.35); padding: 8px 14px; border-radius: 10px;
+    font-size: 13px; margin: 8px 0; align-items:center;
+  }
+  .hud b { color: #ffcf7a; }
+  .hud .timer {
+    font-family: monospace; font-size: 16px; font-weight: 700;
+    background: #1a1109; padding: 2px 10px; border-radius: 6px;
+    color: #7fd88f; min-width: 56px; text-align: center;
+  }
+  .hud .timer.warn { color: #ffcf7a; }
+  .hud .timer.danger { color: #e07070; animation: pulse .6s infinite alternate; }
+  @keyframes pulse { from { opacity: 1; } to { opacity: .5; } }
+
+  .game { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; width:100%; }
+  .panel { background: rgba(0,0,0,.25); padding: 10px; border-radius: 12px; position:relative; }
+  .panel h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color:#ffcf7a; text-align:center; letter-spacing:.3px;}
+  .panel h2 .badge {
+    display:inline-block; background:#d98a3a; color:#1a1109;
+    font-size:10px; padding:1px 6px; border-radius:8px; margin-left:6px;
+    vertical-align:middle;
+  }
+  #board {
+    position: relative;
+    background: #1a1109;
+    border-radius: 4px;
+    box-shadow: inset 0 0 12px #000;
+  }
+  #shelf {
+    display: grid;
+    grid-template-columns: repeat(8, 34px);
+    grid-template-rows: repeat(8, 34px);
+    gap: 0;
+  }
+  .cell {
+    width: 34px; height: 34px;
+    background: #3a2a1c;
+    border-right: 1px solid #1a1109;
+    border-bottom: 1px solid #1a1109;
+    transition: background .1s;
+  }
+  .cell.ok   { background: #2e6b3a !important; }
+  .cell.bad  { background: #7a2e2e !important; }
+  .box {
+    position: absolute;
+    border-radius: 3px;
+    border: 2px solid #6b4a2a;
+    cursor: grab;
+    box-shadow: inset 0 0 6px rgba(0,0,0,.3), 0 2px 4px rgba(0,0,0,.4);
+    touch-action: none;
+    box-sizing: border-box;
+  }
+  .box.dragging { cursor: grabbing; z-index: 100; box-shadow: 0 0 0 3px #ffcf7a, 0 6px 12px #000; }
+  .box.selected { box-shadow: 0 0 0 3px #ffcf7a; }
+  .box.new-arrival { animation: popIn .4s ease-out; }
+  @keyframes popIn {
+    0% { transform: scale(0) rotate(-45deg); opacity:0; }
+    60% { transform: scale(1.15) rotate(10deg); }
+    100% { transform: scale(1) rotate(0); opacity:1; }
+  }
+  #pile {
+    position: relative; min-width: 260px; min-height: 340px;
+    background: repeating-linear-gradient(45deg, rgba(255,255,255,.02) 0 10px, transparent 10px 20px);
+    border: 2px dashed #6b4a2a; border-radius: 10px; overflow: hidden;
+  }
+  #pile.empty::after {
+    content: 'Все коробки уложены 👍';
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    color:#6b4a2a; font-size:14px; font-style:italic;
+  }
+  .btnbar { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; justify-content:center;}
+  button {
+    background: #d98a3a; color: #1a1109; border: none; padding: 8px 14px;
+    border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 13px;
+    transition: transform .1s, background .2s;
+  }
+  button:hover { background: #ffcf7a; transform: translateY(-1px); }
+  button:active { transform: translateY(1px); }
+  button.ghost { background: #5a4430; color: #f0e6d8; }
+  button.ghost:hover { background: #7a5e42; }
+  button.danger { background:#8a3a3a; color:#fff; font-size:11px; padding:6px 10px;}
+  button.danger:hover { background:#b04a4a; }
+  button.info { background:#3a5a7a; color:#fff; font-size:11px; padding:6px 10px;}
+  button.info:hover { background:#4a7aa0; }
+  button.deliver { background:#6b8a3a; color:#fff; }
+  button.deliver:hover { background:#8aaa5a; }
+  button:disabled { opacity:.4; cursor:not-allowed; transform:none;}
+
+  .hands { position: fixed; inset: 0; pointer-events: none; z-index: 500; display: none; }
+  .hands.show { display: block; }
+  .hand {
+    position: absolute; width: 90px; height: 60px;
+    background: #e0b48a; border-radius: 40% 40% 30% 30%;
+    box-shadow: 0 6px 0 #b8885c, inset 0 -8px 12px rgba(0,0,0,.15);
+    transition: transform 0.8s cubic-bezier(.5,-0.2,.5,1.2);
+  }
+  .hand::after {
+    content:''; position:absolute; inset: 6px 8px auto; height: 60%;
+    background: #e8c6a0; border-radius: 40%;
+  }
+  .hand.left { left: -100px; top: 45%; }
+  .hand.right { right: -100px; top: 45%; }
+  .hands.show .hand.left { transform: translateX(320px); }
+  .hands.show .hand.right { transform: translateX(-320px); }
+
+  .delivery-flash {
+    position: fixed; inset: 0; background: rgba(107,138,58,.25);
+    pointer-events:none; z-index: 400; opacity:0; transition: opacity .4s;
+  }
+  .delivery-flash.show { opacity:1; }
+
+  .toast {
+    position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+    background: #ffcf7a; color: #1a1109; padding: 10px 20px; border-radius: 10px;
+    font-weight: 700; opacity: 0; transition: opacity .3s; z-index: 600;
+    pointer-events: none; font-size: 14px; max-width: 90vw; text-align:center;
+  }
+  .toast.show { opacity: 1; }
+  .hint { font-size: 11px; opacity: .6; text-align:center; max-width: 300px; margin-top:6px; line-height:1.4;}
+  .progress-wrap { text-align:center; margin-top:6px; font-size:11px; opacity:.85; }
+  .progress-bar {
+    height: 6px; background:#1a1109; border-radius:3px; margin-top:4px; overflow:hidden;
+  }
+  .progress-bar > div {
+    height:100%; background: linear-gradient(90deg, #d98a3a, #ffcf7a);
+    width:0%; transition: width .3s;
+  }
+
+  /* Модалка */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.7);
+    display: none; align-items: center; justify-content: center;
+    z-index: 1000; padding: 16px; backdrop-filter: blur(3px);
+  }
+  .modal-overlay.show { display: flex; }
+  .modal {
+    background: linear-gradient(160deg, #4a3423, #2b1d12);
+    border: 2px solid #d98a3a; border-radius: 14px;
+    max-width: 560px; width: 100%; max-height: 90vh;
+    overflow-y: auto; padding: 24px; position: relative;
+    box-shadow: 0 12px 40px rgba(0,0,0,.6);
+    animation: modalIn .25s ease-out;
+  }
+  @keyframes modalIn {
+    from { opacity:0; transform: scale(.95) translateY(10px); }
+    to   { opacity:1; transform: scale(1) translateY(0); }
+  }
+  .modal h2 { margin: 0 0 16px; font-size: 22px; color: #ffcf7a; text-align: center; }
+  .modal h3 { margin: 18px 0 8px; font-size: 15px; color: #ffcf7a; border-bottom: 1px solid #5a4430; padding-bottom: 4px; }
+  .modal p, .modal li { font-size: 14px; line-height: 1.55; margin: 6px 0; }
+  .modal ul { padding-left: 20px; margin: 6px 0; }
+  .modal kbd {
+    background: #1a1109; border: 1px solid #5a4430; border-radius: 4px;
+    padding: 1px 6px; font-size: 12px; font-family: monospace; color: #ffcf7a;
+  }
+  .modal .close-btn {
+    position: absolute; top: 12px; right: 12px;
+    background: transparent; border: none; color: #f0e6d8;
+    font-size: 24px; cursor: pointer; padding: 4px 10px; border-radius: 6px; line-height: 1;
+  }
+  .modal .close-btn:hover { background: rgba(255,255,255,.1); transform: none; }
+  .modal .highlight {
+    background: rgba(255,207,122,.15); padding: 10px 14px;
+    border-left: 3px solid #ffcf7a; border-radius: 6px; margin: 12px 0;
+  }
+  .modal .formula {
+    text-align: center; font-family: monospace; font-size: 13px;
+    background: #1a1109; padding: 10px; border-radius: 6px; margin: 8px 0; color: #ffcf7a;
+  }
+  .modal .version { text-align: center; font-size: 11px; opacity: .5; margin-top: 20px; }
+</style>
+</head>
+<body>
+
+<h1>📦 ПВЗ — раскладка товаров
+  <small>Заполни стеллаж на 100% до конца таймера</small>
+</h1>
+
+<div class="hud">
+  <div>Полка №<b id="h-level">1</b></div>
+  <div>Привозов: <b id="h-deliveries">0</b></div>
+  <div>Заполнение: <b id="h-fill">0%</b></div>
+  <div>Очки: <b id="h-score">0</b></div>
+  <div>Рекорд: <b id="h-best">0%</b></div>
+  <div>⏱ <span class="timer" id="h-timer">90</span></div>
+  <button class="info" id="btn-info">? Об игре</button>
+  <button class="danger" id="btn-reset">Сброс</button>
+</div>
+
+<div class="game">
+  <div class="panel">
+    <h2>СТЕЛЛАЖ <span id="shelf-size">(8×8)</span></h2>
+    <div id="board"><div id="shelf"></div></div>
+    <div class="progress-wrap">
+      Заполнено: <b id="fill-text" style="color:#ffcf7a">0%</b>
+      <div class="progress-bar"><div id="progress-fill"></div></div>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>НОВЫЙ ПРИВОЗ <span class="badge" id="pile-count">0 шт</span></h2>
+    <div id="pile"></div>
+    <div class="btnbar">
+      <button id="btn-rotate" class="ghost">Поворот (R)</button>
+      <button id="btn-deliver" class="deliver">📦 Ещё привоз</button>
+      <button id="btn-fix">✅ Зафиксировать полку</button>
+    </div>
+    <div class="hint">
+      Когда все коробки уложены — новый привоз приходит автоматически.<br>
+      Заполни все 64 клетки — это идеальный результат!<br>
+      ПКМ или R — поворот. Двойной клик — вернуть в привоз.
+    </div>
+  </div>
+</div>
+
+<div class="hands" id="hands">
+  <div class="hand left"></div>
+  <div class="hand right"></div>
+</div>
+<div class="delivery-flash" id="delivery-flash"></div>
+<div class="toast" id="toast"></div>
+
+<!-- Модалка -->
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <button class="close-btn" id="modal-close" aria-label="Закрыть">×</button>
+    <h2 id="modal-title">📦 ПВЗ — раскладка товаров</h2>
+
+    <div class="highlight">
+      Ты — сотрудник пункта выдачи. На стеллаже <b>8×8 клеток</b> (64 клетки).
+      Сотрудник склада привозит партии коробок — раскладывай их так, чтобы заполнить
+      <b>все 64 клетки без пустот</b>, пока не кончился таймер.
+    </div>
+
+    <h3>🎯 Цель</h3>
+    <p>Заполнить стеллаж 8×8 на <b>100%</b>. Когда заполнишь все 64 клетки — бонус
+    и переход на следующий стеллаж. Если время кончится раньше — фиксация как есть,
+    и ты можешь попробовать снова на новом стеллаже.</p>
+
+    <h3>⏱ Таймер</h3>
+    <ul>
+      <li>На каждый стеллаж даётся <b>90 секунд</b>.</li>
+      <li>Досрочный привоз «📦 Ещё привоз» стоит <b>−5 секунд</b> (стимул не спамить).</li>
+      <li>Когда время вышло — полка фиксируется автоматически.</li>
+    </ul>
+
+    <h3>📦 Как работает привоз</h3>
+    <ul>
+      <li><b>Автопривоз</b> — как только все коробки из текущей партии уложены, приезжает новая.</li>
+      <li><b>Досрочный привоз</b> — кнопка «📦 Ещё привоз», если хочешь крупных/удобных коробок сейчас.</li>
+      <li>Коробки из нового привоза <b>не заменяют</b> уложенные — они идут дополнением.</li>
+    </ul>
+
+    <h3>🕹️ Управление</h3>
+    <ul>
+      <li><b>Перетаскивание</b> — тяни коробку мышью или пальцем. Клетки подсвечиваются: <span style="color:#7fd88f">зелёный</span> = поместится, <span style="color:#e07070">красный</span> = коллизия.</li>
+      <li><b>Поворот</b> — <kbd>R</kbd>, <kbd>ПКМ</kbd> по коробке или кнопка «Поворот».</li>
+      <li><b>Вернуть в привоз</b> — двойной клик или <kbd>Esc</kbd>.</li>
+      <li><b>Зафиксировать досрочно</b> — кнопка «✅». Полезно, если заполнение уже 95%+ и хочется зафиксировать результат.</li>
+    </ul>
+
+    <h3>🏆 Бонусы</h3>
+    <ul>
+      <li><b>+ fill × 10 очков</b> за фиксацию.</li>
+      <li><b>+500 очков</b> и мгновенный переход на новый стеллаж за <b>100%</b>.</li>
+      <li>Рекорд сохраняется отдельно по номеру стеллажа.</li>
+    </ul>
+
+    <div class="version">v2.1 · стеллаж 8×8 · таймер 90с · цель 100%</div>
+  </div>
+</div>
+
+<script>
+/* ============ КОНФИГ ============ */
+const CELL = 34;                // ровно размер клетки сетки
+const SHELF_W = 8, SHELF_H = 8;
+const TIMER_START = 90;         // секунд на стеллаж
+const DELIVER_COST = 5;         // секунд штраф за досрочный привоз
+const MAX_PILE_SLOTS = 12;
+const SHAPES = [
+  [[0,0]],
+  [[0,0],[1,0]],
+  [[0,0],[0,1]],
+  [[0,0],[1,0],[0,1],[1,1]],
+  [[0,0],[1,0],[2,0]],
+  [[0,0],[0,1],[0,2]],
+  [[0,0],[1,0],[2,0],[3,0]],
+  [[0,0],[0,1],[0,2],[0,3]],
+  [[0,0],[1,0],[0,1]],
+  [[0,0],[1,0],[2,0],[0,1]],
+  [[0,0],[0,1],[1,1]],
+  [[0,0],[1,0],[1,1]],
+  [[0,0],[1,0],[2,0],[0,1],[1,1],[2,1]],
+];
+const COLORS = ['#c9a06a','#b8874f','#d4af7a','#a87c4a','#e0c090','#9c7340','#cbaa80'];
+const SAVE_KEY = 'pvz_layout_v4';
+
+/* ============ СОСТОЯНИЕ ============ */
+let state = {
+  shelfNum: 1,
+  deliveries: 0,
+  totalDeliveries: 0,
+  score: 0,
+  bestByLevel: {},
+  boxes: [],
+  nextId: 1,
+  timeLeft: TIMER_START
+};
+let selectedBox = null;
+let busy = false;
+let timerInterval = null;
+
+const shelfEl = document.getElementById('shelf');
+const pileEl  = document.getElementById('pile');
+const board   = document.getElementById('board');
+const handsEl = document.getElementById('hands');
+const toastEl = document.getElementById('toast');
+const flashEl = document.getElementById('delivery-flash');
+const timerEl = document.getElementById('h-timer');
+
+/* ============ ЗВУК ============ */
+let audioCtx = null;
+function ac(){
+  if(!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+function beep(freq=440, dur=0.08, type='sine', vol=0.1){
+  try{
+    const c = ac();
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, c.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+    o.connect(g); g.connect(c.destination);
+    o.start(); o.stop(c.currentTime + dur);
+  }catch(e){}
+}
+function sfxPlace(){ beep(220, 0.06, 'triangle', 0.12); }
+function sfxRotate(){ beep(330, 0.05, 'square', 0.06); }
+function sfxBad(){ beep(120, 0.15, 'sawtooth', 0.1); }
+function sfxDelivery(){ [392,494,587].forEach((f,i)=>setTimeout(()=>beep(f,0.1,'sine',0.08), i*90)); }
+function sfxHands(){ for(let i=0;i<3;i++) setTimeout(()=>beep(180+i*80, 0.12, 'triangle', 0.08), i*120); }
+function sfxWin(){ [523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,0.15,'sine',0.1), i*100)); }
+function sfxTick(){ beep(880, 0.03, 'sine', 0.04); }
+
+/* ============ УТИЛИТЫ ============ */
+function toast(msg, dur=1800){
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastEl._t);
+  toastEl._t = setTimeout(()=>toastEl.classList.remove('show'), dur);
+}
+function rotateCells(cells){
+  const r = cells.map(([x,y])=>[y,-x]);
+  return normalize(r);
+}
+function normalize(cells){
+  const minX = Math.min(...cells.map(c=>c[0]));
+  const minY = Math.min(...cells.map(c=>c[1]));
+  return cells.map(([x,y])=>[x-minX, y-minY]);
+}
+function cellsW(cells){ return Math.max(...cells.map(c=>c[0]))+1; }
+function cellsH(cells){ return Math.max(...cells.map(c=>c[1]))+1; }
+function shade(hex, amt){
+  const n = parseInt(hex.slice(1),16);
+  let r=(n>>16)+amt, g=((n>>8)&0xff)+amt, b=(n&0xff)+amt;
+  r=Math.max(0,Math.min(255,r)); g=Math.max(0,Math.min(255,g)); b=Math.max(0,Math.min(255,b));
+  return '#'+((r<<16)|(g<<8)|b).toString(16).padStart(6,'0');
+}
+
+/* ============ ТАЙМЕР ============ */
+function startTimer(){
+  stopTimer();
+  timerInterval = setInterval(()=>{
+    if(busy) return;
+    state.timeLeft -= 0.1;
+    if(state.timeLeft <= 0){
+      state.timeLeft = 0;
+      updateTimerDisplay();
+      stopTimer();
+      autoFixOnTimeout();
+      return;
+    }
+    updateTimerDisplay();
+  }, 100);
+}
+function stopTimer(){
+  if(timerInterval){ clearInterval(timerInterval); timerInterval = null; }
+}
+function updateTimerDisplay(){
+  const t = Math.ceil(state.timeLeft);
+  timerEl.textContent = t;
+  timerEl.classList.toggle('warn', t <= 30 && t > 10);
+  timerEl.classList.toggle('danger', t <= 10);
+}
+function autoFixOnTimeout(){
+  sfxBad();
+  toast('⏰ Время вышло! Фиксируем результат...', 2000);
+  setTimeout(()=>fixShelf(true), 600);
+}
+
+/* ============ СОХРАНЕНИЕ ============ */
+function save(){
+  try{
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      shelfNum: state.shelfNum,
+      deliveries: state.deliveries,
+      totalDeliveries: state.totalDeliveries,
+      score: state.score,
+      bestByLevel: state.bestByLevel,
+      nextId: state.nextId,
+      timeLeft: state.timeLeft,
+      boxes: state.boxes.map(b=>({
+        id: b.id, cells: b.cells, rot: b.rot, colorHex: b.colorHex,
+        onShelf: b.onShelf, gridX: b.gridX, gridY: b.gridY,
+        px: b.px, py: b.py
+      }))
+    }));
+  }catch(e){ console.warn('save failed', e); }
+}
+function load(){
+  try{
+    const raw = localStorage.getItem(SAVE_KEY);
+    if(!raw) return false;
+    const d = JSON.parse(raw);
+    state.shelfNum = d.shelfNum || 1;
+    state.deliveries = d.deliveries || 0;
+    state.totalDeliveries = d.totalDeliveries || 0;
+    state.score = d.score || 0;
+    state.bestByLevel = d.bestByLevel || {};
+    state.nextId = d.nextId || 1;
+    state.timeLeft = d.timeLeft != null ? d.timeLeft : TIMER_START;
+    state.boxes = (d.boxes||[]).map(b=>({
+      id: b.id, cells: b.cells, baseCells: b.cells.map(c=>[...c]),
+      rot: b.rot||0, colorHex: b.colorHex,
+      onShelf: !!b.onShelf, gridX: b.gridX||0, gridY: b.gridY||0,
+      px: b.px||0, py: b.py||0, el: null
+    }));
+    return true;
+  }catch(e){ return false; }
+}
+function resetProgress(){
+  if(!confirm('Сбросить весь прогресс: полку, очки, рекорды?')) return;
+  localStorage.removeItem(SAVE_KEY);
+  stopTimer();
+  state = { shelfNum:1, deliveries:0, totalDeliveries:0, score:0, bestByLevel:{}, boxes:[], nextId:1, timeLeft: TIMER_START };
+  startFreshShelf();
+}
+
+/* ============ ПОСТРОЕНИЕ СТЕЛЛАЖА ============ */
+function buildShelf(){
+  shelfEl.style.gridTemplateColumns = `repeat(${SHELF_W}, ${CELL}px)`;
+  shelfEl.style.gridTemplateRows    = `repeat(${SHELF_H}, ${CELL}px)`;
+  shelfEl.innerHTML = '';
+  for(let y=0;y<SHELF_H;y++){
+    for(let x=0;x<SHELF_W;x++){
+      const c = document.createElement('div');
+      c.className = 'cell';
+      c.dataset.x = x; c.dataset.y = y;
+      shelfEl.appendChild(c);
+    }
+  }
+  board.style.position = 'relative';
+  board.style.width  = (SHELF_W*CELL) + 'px';
+  board.style.height = (SHELF_H*CELL) + 'px';
+  shelfEl.style.position = 'absolute';
+  shelfEl.style.top = '0';
+  shelfEl.style.left = '0';
+  document.getElementById('shelf-size').textContent = `(${SHELF_W}×${SHELF_H})`;
+}
+
+/* ============ ПРИВОЗ ============ */
+function countFreeCells(){
+  const occ = getOccupancy(-1);
+  let free = 0;
+  for(let y=0;y<SHELF_H;y++) for(let x=0;x<SHELF_W;x++) if(!occ[y][x]) free++;
+  return free;
+}
+
+function generateDelivery(){
+  const free = countFreeCells();
+  if(free === 0){ toast('Места нет — заполнено 100%!'); return; }
+
+  const targetCells = Math.max(2, Math.floor(free * (0.55 + Math.random()*0.3)));
+  let filled = 0;
+  const list = [];
+  let attempt = 0;
+  while(filled < targetCells && list.length < MAX_PILE_SLOTS && attempt < 40){
+    attempt++;
+    let shape;
+    const remaining = targetCells - filled;
+    if(remaining >= 6 && Math.random() < 0.4) {
+      shape = SHAPES[3 + Math.floor(Math.random()*9)];
+    } else if(remaining >= 3 && Math.random() < 0.5) {
+      shape = SHAPES[Math.floor(Math.random()*SHAPES.length)];
+    } else {
+      shape = SHAPES[Math.floor(Math.random()*5)];
+    }
+    const cells = normalize(shape);
+    if(cells.length > remaining + 2) continue;
+    filled += cells.length;
+    list.push(cells);
+  }
+  list.sort(()=>Math.random()-0.5);
+
+  const newBoxes = [];
+  let idx = 0;
+  for(const cells of list){
+    const b = {
+      id: state.nextId++,
+      baseCells: cells.map(c=>[...c]),
+      cells: cells.map(c=>[...c]),
+      rot: 0,
+      colorHex: COLORS[(state.totalDeliveries + idx) % COLORS.length],
+      onShelf: false,
+      gridX: 0, gridY: 0,
+      px: 0, py: 0,
+      el: null,
+      isNew: true
+    };
+    newBoxes.push(b);
+    idx++;
+  }
+  state.boxes.push(...newBoxes);
+  state.deliveries++;
+  state.totalDeliveries++;
+  renderAll(true);
+  sfxDelivery();
+  flashEl.classList.add('show');
+  setTimeout(()=>flashEl.classList.remove('show'), 400);
+  toast(`📦 Привоз #${state.totalDeliveries}: ${newBoxes.length} коробок`, 1400);
+  save();
+}
+
+/* ============ РЕНДЕР ============ */
+function renderAll(highlightNew=false){
+  board.querySelectorAll('.box').forEach(e=>e.remove());
+  pileEl.querySelectorAll('.box').forEach(e=>e.remove());
+  pileEl.classList.toggle('empty', state.boxes.every(b=>b.onShelf));
+
+  let freeIdx = 0;
+  const freeCount = state.boxes.filter(b=>!b.onShelf).length;
+  const cols = Math.max(2, Math.ceil(Math.sqrt(Math.max(1, freeCount))));
+  const colW = Math.max(70, (pileEl.clientWidth - 12) / cols);
+
+  for(const b of state.boxes){
+    createBoxEl(b);
+    if(b.onShelf){
+      board.appendChild(b.el);
+      b.el.style.left = (b.gridX*CELL) + 'px';
+      b.el.style.top  = (b.gridY*CELL) + 'px';
+      b.el.style.zIndex = 10;
+    } else {
+      pileEl.appendChild(b.el);
+      const c = freeIdx % cols;
+      const r = Math.floor(freeIdx / cols);
+      b.px = 6 + c * colW;
+      b.py = 6 + r * (CELL * 2 + 6);
+      b.el.style.left = b.px + 'px';
+      b.el.style.top  = b.py + 'px';
+      b.el.style.zIndex = b.id % 50;
+      if(highlightNew && b.isNew){
+        b.el.classList.add('new-arrival');
+        setTimeout(()=>b.el.classList.remove('new-arrival'), 500);
+      }
+      freeIdx++;
+    }
+    b.isNew = false;
+  }
+  updateHUD();
+  save();
+}
+
+function createBoxEl(b){
+  if(b.el) b.el.remove();
+  // Размер = клетки * CELL, без лишних отступов
+  const w = cellsW(b.cells) * CELL;
+  const h = cellsH(b.cells) * CELL;
+  const el = document.createElement('div');
+  el.className = 'box';
+  el.dataset.id = b.id;
+  el.style.width = w + 'px';
+  el.style.height = h + 'px';
+  el.style.background = b.colorHex;
+  el.style.borderColor = shade(b.colorHex, -40);
+  el.addEventListener('pointerdown', onBoxPointerDown);
+  el.addEventListener('contextmenu', e=>{ e.preventDefault(); rotateBox(b.id); });
+  el.addEventListener('dblclick', ()=> returnToPile(b.id));
+  b.el = el;
+}
+
+/* ============ DRAG ============ */
+function onBoxPointerDown(e){
+  if(busy) return;
+  if(e.button === 2) return;
+  const b = state.boxes.find(x=>x.id === +e.currentTarget.dataset.id);
+  if(!b) return;
+  e.preventDefault();
+  selectedBox = b;
+  document.querySelectorAll('.box.selected').forEach(el=>el.classList.remove('selected'));
+  b.el.classList.add('dragging','selected');
+  const startX = e.clientX, startY = e.clientY;
+  const origLeft = parseFloat(b.el.style.left) || 0;
+  const origTop  = parseFloat(b.el.style.top)  || 0;
+
+  function move(ev){
+    const dx = ev.clientX - startX;
+    const dy = ev.clientY - startY;
+    b.el.style.left = (origLeft + dx) + 'px';
+    b.el.style.top  = (origTop  + dy) + 'px';
+    updateHighlight(b, ev);
+  }
+  function up(ev){
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', up);
+    b.el.classList.remove('dragging');
+    clearHighlight();
+    dropBox(b, ev);
+  }
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', up);
+}
+
+function clearHighlight(){
+  document.querySelectorAll('.cell').forEach(c=>c.classList.remove('ok','bad'));
+}
+
+function updateHighlight(b, ev){
+  clearHighlight();
+  const br = board.getBoundingClientRect();
+  // Позиция коробки на экране (верхний левый угол)
+  const elRect = b.el.getBoundingClientRect();
+  // Переводим в координаты сетки
+  const gx = Math.round((elRect.left - br.left) / CELL);
+  const gy = Math.round((elRect.top  - br.top)  / CELL);
+  const canPlace = canPlaceAt(b, gx, gy);
+  for(const [cx,cy] of b.cells){
+    const X = gx+cx, Y = gy+cy;
+    if(X<0 || Y<0 || X>=SHELF_W || Y>=SHELF_H) continue;
+    const cell = shelfEl.querySelector(`.cell[data-x="${X}"][data-y="${Y}"]`);
+    if(cell) cell.classList.add(canPlace ? 'ok' : 'bad');
+  }
+}
+
+function canPlaceAt(b, gx, gy){
+  if(gx < 0 || gy < 0) return false;
+  const w = cellsW(b.cells), h = cellsH(b.cells);
+  if(gx + w > SHELF_W || gy + h > SHELF_H) return false;
+  const occ = getOccupancy(b.id);
+  for(const [cx,cy] of b.cells){
+    const X = gx+cx, Y = gy+cy;
+    if(X>=SHELF_W || Y>=SHELF_H) return false;
+    if(occ[Y][X]) return false;
+  }
+  return true;
+}
+
+function dropBox(b, ev){
+  if(busy) return;
+  const br = board.getBoundingClientRect();
+  const elRect = b.el.getBoundingClientRect();
+  if(ev.clientX > br.left - 20 && ev.clientX < br.right + 20 &&
+     ev.clientY > br.top - 20 && ev.clientY < br.bottom + 20){
+    const gx = Math.round((elRect.left - br.left) / CELL);
+    const gy = Math.round((elRect.top  - br.top)  / CELL);
+    if(tryPlaceOnShelf(b, gx, gy)){
+      sfxPlace();
+      return;
+    } else {
+      sfxBad();
+    }
+  }
+  returnToPile(b.id);
+}
+
+/* ============ ЛОГИКА ============ */
+function getOccupancy(excludeId){
+  const occ = Array.from({length:SHELF_H}, ()=>Array(SHELF_W).fill(false));
+  for(const b of state.boxes){
+    if(!b.onShelf || b.id === excludeId) continue;
+    for(const [cx,cy] of b.cells){
+      const X = b.gridX+cx, Y = b.gridY+cy;
+      if(X<SHELF_W && Y<SHELF_H) occ[Y][X] = true;
+    }
+  }
+  return occ;
+}
+
+function tryPlaceOnShelf(b, gx, gy){
+  if(!canPlaceAt(b, gx, gy)) return false;
+  b.onShelf = true;
+  b.gridX = gx;
+  b.gridY = gy;
+  board.appendChild(b.el);
+  b.el.style.left = (gx*CELL) + 'px';
+  b.el.style.top  = (gy*CELL) + 'px';
+  b.el.style.zIndex = 10;
+  updateHUD();
+  save();
+
+  // Проверка 100%
+  if(calcFill() === 100){
+    setTimeout(()=>{
+      if(!busy) fixShelf(false, true);
+    }, 400);
+    return true;
+  }
+  // Все коробки уложены → новый привоз
+  if(state.boxes.length > 0 && state.boxes.every(x=>x.onShelf)){
+    setTimeout(()=>{
+      if(state.boxes.every(x=>x.onShelf) && !busy){
+        toast('👏 Всё разложено! Сотрудник везёт новый привоз...', 1400);
+        setTimeout(()=>generateDelivery(), 1000);
+      }
+    }, 500);
+  }
+  return true;
+}
+
+function returnToPile(id){
+  if(busy) return;
+  const b = state.boxes.find(x=>x.id === id);
+  if(!b) return;
+  b.onShelf = false;
+  const freeBoxes = state.boxes.filter(x=>!x.onShelf);
+  const count = freeBoxes.length;
+  const cols = Math.max(2, Math.ceil(Math.sqrt(Math.max(1, count))));
+  const colW = Math.max(70, (pileEl.clientWidth - 12) / cols);
+  const idx = count - 1;
+  const px = 6 + (idx % cols) * colW;
+  const py = 6 + Math.floor(idx / cols) * (CELL * 2 + 6);
+  b.px = px; b.py = py;
+  pileEl.appendChild(b.el);
+  b.el.style.left = px + 'px';
+  b.el.style.top  = py + 'px';
+  b.el.style.zIndex = b.id % 50;
+  pileEl.classList.remove('empty');
+  updateHUD();
+  save();
+}
+
+function rotateBox(id){
+  if(busy) return;
+  const b = state.boxes.find(x=>x.id === id);
+  if(!b) return;
+  const wasOnShelf = b.onShelf;
+  const prevCells = b.cells;
+  const prevX = b.gridX, prevY = b.gridY;
+  const newCells = rotateCells(b.cells);
+  b.cells = newCells;
+  b.rot = (b.rot + 1) % 4;
+  createBoxEl(b);
+  sfxRotate();
+
+  if(wasOnShelf){
+    if(!tryPlaceOnShelf(b, prevX, prevY)){
+      b.cells = prevCells;
+      b.rot = (b.rot + 3) % 4;
+      createBoxEl(b);
+      b.onShelf = true; b.gridX = prevX; b.gridY = prevY;
+      board.appendChild(b.el);
+      b.el.style.left = (prevX*CELL)+'px';
+      b.el.style.top  = (prevY*CELL)+'px';
+      b.el.style.zIndex = 10;
+      sfxBad();
+      toast('Не помещается после поворота');
+    }
+  } else {
+    pileEl.appendChild(b.el);
+    b.el.style.left = b.px + 'px';
+    b.el.style.top  = b.py + 'px';
+    b.el.style.zIndex = b.id % 50;
+  }
+  updateHUD();
+  save();
+}
+
+/* ============ ПОДСЧЁТ ============ */
+function calcFill(){
+  let occupied = 0;
+  for(const b of state.boxes){
+    if(b.onShelf) occupied += b.cells.length;
+  }
+  return Math.min(100, Math.round(occupied / (SHELF_W*SHELF_H) * 100));
+}
+function updateHUD(){
+  const fill = calcFill();
+  document.getElementById('h-level').textContent = state.shelfNum;
+  document.getElementById('h-deliveries').textContent = state.totalDeliveries;
+  document.getElementById('h-fill').textContent = fill + '%';
+  document.getElementById('h-score').textContent = state.score;
+  document.getElementById('h-best').textContent = (state.bestByLevel[state.shelfNum] || 0) + '%';
+  document.getElementById('fill-text').textContent = fill + '%';
+  document.getElementById('progress-fill').style.width = fill + '%';
+  const pileCount = state.boxes.filter(b=>!b.onShelf).length;
+  document.getElementById('pile-count').textContent = pileCount + ' шт';
+  document.getElementById('btn-deliver').disabled = (countFreeCells() === 0) || busy;
+  updateTimerDisplay();
+}
+
+/* ============ ФИКСАЦИЯ ============ */
+function fixShelf(auto=false, perfect=false){
+  if(busy && !perfect) return;
+  const fill = calcFill();
+  if(fill === 0 && !auto){ toast('Сначала размести коробки на стеллаже'); sfxBad(); return; }
+  const freeCount = state.boxes.filter(b=>!b.onShelf).length;
+  if(!auto && !perfect && fill < 100 && freeCount > 0){
+    if(!confirm(`Заполнено ${fill}%, в привозе ещё ${freeCount} коробок. Зафиксировать?`)) return;
+  }
+  busy = true;
+  stopTimer();
+  document.getElementById('btn-fix').disabled = true;
+  document.getElementById('btn-deliver').disabled = true;
+
+  if((state.bestByLevel[state.shelfNum]||0) < fill){
+    state.bestByLevel[state.shelfNum] = fill;
+  }
+  const bonus = fill * 10 + (fill === 100 ? 500 : 0);
+  state.score += bonus;
+  updateHUD();
+  save();
+
+  sfxHands();
+  handsEl.classList.add('show');
+
+  setTimeout(()=>{
+    state.boxes.forEach(b=> b.el && b.el.remove());
+    state.boxes = [];
+    if(fill === 100) { sfxWin(); toast(`🎉 ИДЕАЛЬНО! 100%! +${bonus} очков. Стеллаж №${state.shelfNum} закрыт.`, 2600); }
+    else toast(`✅ Стеллаж №${state.shelfNum} закрыт: ${fill}%. +${bonus} очков`, 2200);
+  }, 900);
+
+  setTimeout(()=>{
+    handsEl.classList.remove('show');
+    busy = false;
+    document.getElementById('btn-fix').disabled = false;
+    state.shelfNum++;
+    state.deliveries = 0;
+    state.timeLeft = TIMER_START;
+    buildShelf();
+    setTimeout(()=>{
+      generateDelivery();
+      updateHUD();
+      startTimer();
+      save();
+      toast(`📦 Новый стеллаж №${state.shelfNum} — ${TIMER_START} секунд!`, 1800);
+    }, 300);
+  }, 2000);
+}
+
+function startFreshShelf(){
+  buildShelf();
+  state.boxes = [];
+  state.deliveries = 0;
+  state.timeLeft = TIMER_START;
+  generateDelivery();
+  updateHUD();
+  save();
+  startTimer();
+}
+
+/* ============ МОДАЛКА ============ */
+const modalOverlay = document.getElementById('modal-overlay');
+document.getElementById('btn-info').addEventListener('click', ()=> modalOverlay.classList.add('show'));
+document.getElementById('modal-close').addEventListener('click', ()=> modalOverlay.classList.remove('show'));
+modalOverlay.addEventListener('click', e=>{ if(e.target === modalOverlay) modalOverlay.classList.remove('show'); });
+
+/* ============ КНОПКИ ============ */
+document.getElementById('btn-rotate').addEventListener('click', ()=>{
+  if(selectedBox && selectedBox.el) rotateBox(selectedBox.id);
+  else toast('Выбери коробку кликом');
+});
+document.getElementById('btn-fix').addEventListener('click', ()=> fixShelf(false));
+document.getElementById('btn-deliver').addEventListener('click', ()=>{
+  if(busy) return;
+  if(countFreeCells() === 0){ toast('Места нет — фиксируй полку!'); return; }
+  state.timeLeft = Math.max(0, state.timeLeft - DELIVER_COST);
+  updateTimerDisplay();
+  toast(`⏱ −${DELIVER_COST} сек за досрочный привоз`, 1000);
+  generateDelivery();
+  if(state.timeLeft <= 0){ autoFixOnTimeout(); }
+});
+document.getElementById('btn-reset').addEventListener('click', resetProgress);
+
+document.addEventListener('keydown', e=>{
+  if(e.key === 'Escape'){
+    if(modalOverlay.classList.contains('show')){ modalOverlay.classList.remove('show'); return; }
+    if(selectedBox){ returnToPile(selectedBox.id); return; }
+  }
+  if(e.key === 'r' || e.key === 'R' || e.key === 'к' || e.key === 'К'){
+    if(selectedBox && selectedBox.el) rotateBox(selectedBox.id);
+  }
+  if(e.key === ' '){
+    e.preventDefault();
+    fixShelf(false);
+  }
+});
+
+/* ============ СТАРТ ============ */
+const loaded = load();
+buildShelf();
+if(loaded && state.boxes.length > 0){
+  renderAll();
+  startTimer();
+} else {
+  startFreshShelf();
+}
+updateHUD();
+</script>
+</body>
+</html>
