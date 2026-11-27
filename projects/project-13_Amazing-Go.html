@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0a0f1d">
+<title>Neon Arrow Maze — New Shapes</title>
+<style>
+  :root{ --bg: #0a0f1d; --panel: #131c31; --text: #e2e8f0; --muted: #64748b; --accent: #00f0ff; --heart: #ff3366; }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;height:100%;}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;}
+  #app{position:relative;height:100dvh;width:100%;overflow:hidden;}
+  .screen{position:absolute;inset:0;display:flex;flex-direction:column;padding:14px;gap:10px;}
+  .hidden{display:none !important;}
+
+  .btn{appearance:none;border:1px solid #2a3b5c;background:var(--panel);color:var(--text);font-size:16px;font-weight:600;padding:13px 20px;border-radius:12px;cursor:pointer;transition:transform .12s, background .2s;box-shadow:0 4px 12px rgba(0,0,0,.2);}
+  .btn:active{transform:scale(.97);background:#1a263e;}
+  .btn.primary{background:var(--accent);color:#000;border-color:var(--accent);box-shadow:0 0 15px rgba(0,240,255,.4);}
+  .btn.primary:active{background:#00d0e0;}
+  .btn.ghost{background:transparent;border-color:#2a3b5c;color:var(--muted);font-size:13px;padding:9px 14px;}
+  .icon-btn{width:44px;height:44px;flex:0 0 44px;border-radius:12px;cursor:pointer;background:var(--panel);border:1px solid #2a3b5c;color:var(--text);font-size:20px;line-height:1;display:grid;place-items:center;transition:transform .12s;box-shadow:0 4px 12px rgba(0,0,0,.2);}
+  .icon-btn:active{transform:scale(.92);background:#1a263e;}
+
+  #screenMenu{align-items:center;justify-content:center;}
+  .menu-inner{display:flex;flex-direction:column;align-items:center;gap:14px;width:min(400px,90%);}
+  .logo{font-size:clamp(32px,10vw,48px);font-weight:900;letter-spacing:2px;margin:0;line-height:1;text-align:center;color:#fff;text-shadow: 0 0 10px var(--accent), 0 0 20px var(--accent);}
+  .logo span{display:block;font-size:.6em;letter-spacing:6px;color:var(--muted);margin-top:4px;text-shadow:none;}
+  .tagline{color:var(--muted);font-size:14px;margin:0 0 10px;text-align:center;line-height:1.4;}
+  .menu-inner .btn{width:100%;}
+  .progress-line{color:var(--muted);font-size:13px;margin-top:6px;}
+
+  .hud{display:flex;align-items:center;gap:10px;width:100%;}
+  .hud-center{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;}
+  .level-badge{background:var(--panel);border:1px solid #2a3b5c;padding:6px 14px;border-radius:10px;font-size:14px;font-weight:700;color:var(--accent);box-shadow:0 0 10px rgba(0,240,255,.1);}
+  .hearts{font-size:16px;color:var(--heart);letter-spacing:2px;text-shadow:0 0 8px var(--heart);}
+  .hearts .empty{color:#2a3b5c;text-shadow:none;}
+
+  .board{flex:1;min-height:0;display:grid;place-items:center;position:relative;background: #060913;border-radius:16px;border:1px solid #1a263e;box-shadow:inset 0 0 50px rgba(0,0,0,.8);margin:4px 0;}
+  #canvas{display:block;touch-action:none;}
+
+  .footer{display:flex;gap:8px;justify-content:center;padding-bottom:4px;}
+  .footer .btn{flex:1;max-width:160px;}
+
+  .level-scroll{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:4px 2px 24px;}
+  .level-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:9px;max-width:600px;margin:0 auto;}
+  .lvl{position:relative;aspect-ratio:1;border-radius:12px;cursor:pointer;background:var(--panel);border:1px solid #2a3b5c;color:var(--text);font-size:17px;font-weight:700;display:grid;place-items:center;transition:transform .1s,background .2s;}
+  .lvl:active{transform:scale(.94);}
+  .lvl.done{border-color:var(--accent);color:var(--accent);background:#0d1b2e;box-shadow:0 0 15px rgba(0,240,255,.15);}
+  .lvl.done::after{content:'✓';position:absolute;bottom:4px;font-size:10px;}
+  .lvl.locked{opacity:.3;cursor:not-allowed;color:var(--muted);background:#0a0f1d;}
+
+  .overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(10,15,29,.85);backdrop-filter:blur(6px);z-index:20;animation:fadeIn .2s ease;}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  .overlay-card{width:min(340px,90%);background:var(--panel);border:1px solid #2a3b5c;border-radius:20px;padding:24px 22px;display:flex;flex-direction:column;gap:14px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.6), 0 0 30px rgba(0,240,255,.1);animation:pop .25s cubic-bezier(.2,1.4,.5,1);}
+  @keyframes pop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+  .overlay-card h2{margin:0;font-size:22px;color:var(--accent);}
+  .overlay-card.lose h2{color:var(--heart);}
+  .ov-buttons{display:flex;flex-direction:column;gap:9px;}
+  .ov-stats{color:var(--muted);font-size:14px;line-height:1.5;}
+</style>
+</head>
+<body>
+<div id="app">
+  <section id="screenMenu" class="screen">
+    <div class="menu-inner">
+      <h1 class="logo">NEON<span>MAZE</span></h1>
+      <p class="tagline">Очисти контур от светящихся стрелок.</p>
+      <button class="btn primary" id="btnPlay">Играть</button>
+      <button class="btn" id="btnLevels">Уровни</button>
+      <div class="progress-line" id="menuProgress">Открыто: 1 / 50</div>
+      <button class="btn ghost" id="btnReset">Сбросить прогресс</button>
+    </div>
+  </section>
+
+  <section id="screenLevels" class="screen hidden">
+    <header class="hud">
+      <button class="icon-btn" data-back>←</button>
+      <div class="hud-center"><div class="level-badge">Выбор уровня</div></div>
+      <div style="width:44px;flex:0 0 44px"></div>
+    </header>
+    <div class="level-scroll"><div class="level-grid" id="levelGrid"></div></div>
+  </section>
+
+  <section id="screenGame" class="screen hidden">
+    <header class="hud">
+      <button class="icon-btn" id="btnGameBack">←</button>
+      <div class="hud-center">
+        <div class="level-badge" id="hudLevel">Уровень 1</div>
+        <div class="hearts" id="hudHearts">♥♥♥</div>
+      </div>
+      <div style="width:44px;flex:0 0 44px"></div>
+    </header>
+    <div class="board" id="board"><canvas id="canvas"></canvas></div>
+    <div class="footer">
+      <button class="btn small" id="btnHint">💡 Подсказка</button>
+      <button class="btn small" id="btnRestart">↻ Заново</button>
+    </div>
+    <div class="overlay hidden" id="overlay">
+      <div class="overlay-card" id="overlayCard">
+        <h2 id="ovTitle">Уровень пройден!</h2>
+        <div class="ov-stats" id="ovStats"></div>
+        <div class="ov-buttons">
+          <button class="btn primary" id="btnNext">Дальше</button>
+          <button class="btn" id="btnAgain">Заново</button>
+          <button class="btn ghost" id="btnToLevels">К уровням</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function(){
+'use strict';
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+
+let audioCtx = null;
+function beep(freq, dur, type, vol){
+  try{
+    audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state === 'suspended') audioCtx.resume();
+    const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+    o.type = type || 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || 0.05, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + (dur||0.09));
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + (dur||0.09) + 0.02);
+  }catch(e){}
+}
+
+const SAVE_KEY = 'neon_maze_new_shapes';
+let progress = { unlocked:1, done:{} };
+function loadProgress(){ try{ const p = JSON.parse(localStorage.getItem(SAVE_KEY)); if(p){ progress.unlocked = clamp(p.unlocked,1,50); progress.done = p.done || {}; } }catch(e){} }
+function saveProgress(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(progress)); }catch(e){} }
+
+const DIRS = [[0,-1],[1,0],[0,1],[-1,0]];
+const DIR_ANGLE = [-Math.PI/2, 0, Math.PI/2, Math.PI];
+const NEON_COLORS = ['#00f0ff', '#ff007f', '#00ff66', '#b000ff'];
+
+const screens = { menu: $('screenMenu'), levels: $('screenLevels'), game: $('screenGame') };
+let currentScreen = 'menu';
+function showScreen(name){
+  currentScreen = name;
+  for(const k in screens) screens[k].classList.toggle('hidden', k !== name);
+  if(name === 'menu') updateMenu();
+  if(name === 'levels') renderLevels();
+  if(name === 'game') requestAnimationFrame(fitCanvas);
+}
+
+// 16 НОВЫХ ФИГУР С ФОТО
+const SHAPES = [
+  { name: "Гриб", grid: ["...#####...", ".#########.", "###########", "###########", "###########", "..##...##..", "....###....", "....###....", "...#####...", "...#####...", "..........."] },
+  { name: "Лист", grid: ["......#....", ".....##....", "....####...", "...#####...", "..######...", ".######....", ".#####.....", ".####......", ".##........", ".#.........", "..........."] },
+  { name: "Сундук", grid: ["...#####...", "..#.....#..", ".#########.", ".#.......#.", ".#.......#.", ".#.......#.", ".#########.", ".#.......#.", ".#.......#.", ".#########.", "..........."] },
+  { name: "Меч", grid: ["..........#", ".........##", "........##.", ".......##..", "......##...", ".....##....", ".#..##.....", ".###.......", ".##........", "...........", "..........."] },
+  { name: "Череп", grid: ["..#######..", ".#########.", "###########", "###########", "##..###..##", "##..###..##", "#####.#####", "###########", ".##.#.#.##.", "..#######..", "..........."] },
+  { name: "Корона", grid: ["..#.....#..", ".###...###.", "###########", "###########", ".#########.", ".#########.", "...........", "...........", "...........", "...........", "..........."] },
+  { name: "Ключ", grid: [".####......", "##..##.....", "##..##.....", ".####......", "..##.......", "..##.......", "..##.......", "..####.....", "..##.......", "..####.....", "..........."] },
+  { name: "Сердце", grid: [".##.....##.", "####...####", "###########", "###########", ".#########.", "..#######..", "...#####...", "....###....", ".....#.....", "...........", "..........."] },
+  { name: "Кубок", grid: ["###########", "###########", "###########", ".#########.", "..#######..", "...#####...", "....###....", "....###....", "...#####...", "..#######..", "..........."] },
+  { name: "Палочка", grid: ["..........#", "........##.", ".......##..", "......##...", ".....##....", "....##.....", "...##......", "..##.......", ".##........", "...........", "..........."] },
+  { name: "Щит", grid: ["#########..", "###########", "#####.#####", "#####.#####", "###########", "###########", ".#########.", "..#######..", "...#####...", "....###....", ".....#....."] },
+  { name: "Шлем", grid: ["...#####...", ".#########.", "###########", "###########", "###########", "..#######..", "...#####...", "...........", "...........", "...........", "..........."] },
+  { name: "Молния", grid: ["......####.", ".....####..", "....####...", "...####....", "..####.....", ".##########", "...####....", "..####.....", ".####......", "####.......", "..........."] },
+  { name: "Посох", grid: ["..##...##..", ".####.####.", ".#########.", "..#######..", "....###....", "....###....", "....###....", "....###....", "....###....", "....###....", "..........."] },
+  { name: "Свиток", grid: ["..#######..", ".##.....##.", ".##.....##.", ".#########.", ".#.......#.", ".#.......#.", ".#.......#.", ".#########.", "..#######..", "...........", "..........."] },
+  { name: "Маска", grid: ["##.......##", "###.....###", "###########", "###########", ".##.###.##.", ".##.###.##.", "###########", ".#########.", "..#######..", "...#####...", "..........."] }
+];
+
+// Функция для поворота матрицы (чтобы уровни не повторялись)
+function rotateMatrix(matrix) {
+  return matrix[0].map((val, index) => matrix.map(row => row[index]).reverse());
+}
+
+function parseShape(lines) {
+  const h = lines.length; const w = Math.max(...lines.map(l => l.length));
+  const grid = Array.from({length: h}, () => Array(w).fill(0));
+  for(let y=0; y<h; y++) for(let x=0; x<lines[y].length; x++) if(lines[y][x] === '#') grid[y][x] = 1;
+  return grid;
+}
+
+function getLargestComponent(mask) {
+  const h = mask.length, w = mask[0].length;
+  const visited = Array.from({length: h}, () => Array(w).fill(false));
+  let best = [];
+  for(let y=0; y<h; y++) for(let x=0; x<w; x++) if(mask[y][x] === 1 && !visited[y][x]){
+    const comp = []; const stack = [{x,y}]; visited[y][x] = true;
+    while(stack.length){
+      const {x:cx, y:cy} = stack.pop(); comp.push({x:cx, y:cy});
+      for(const [dx,dy] of DIRS){
+        const nx = cx+dx, ny = cy+dy;
+        if(nx>=0 && nx<w && ny>=0 && ny<h && mask[ny][nx] === 1 && !visited[ny][nx]){
+          visited[ny][nx] = true; stack.push({x:nx, y:ny});
+        }
+      }
+    }
+    if(comp.length > best.length) best = comp;
+  }
+  const newMask = Array.from({length: h}, () => Array(w).fill(0));
+  for(const {x,y} of best) newMask[y][x] = 1;
+  return newMask;
+}
+
+function buildMaze(mask) {
+  const h = mask.length, w = mask[0].length;
+  const inTree = Array.from({length: h}, () => Array(w).fill(false));
+  const edges = []; const cells = [];
+  for(let y=0; y<h; y++) for(let x=0; x<w; x++) if(mask[y][x]) cells.push({x,y});
+  if(cells.length === 0) return {edges: [], cells: []};
+
+  const start = cells[Math.floor(Math.random()*cells.length)];
+  inTree[start.y][start.x] = true; const frontier = [];
+
+  function addNeighbors(x, y) {
+    for(const [dx,dy] of DIRS){
+      const nx = x+dx, ny = y+dy;
+      if(nx>=0 && nx<w && ny>=0 && ny<h && mask[ny][nx] === 1 && !inTree[ny][nx]) frontier.push({x:nx, y:ny, px:x, py:y});
+    }
+  }
+  addNeighbors(start.x, start.y);
+
+  while(frontier.length > 0) {
+    const idx = Math.floor(Math.random()*frontier.length); const {x, y, px, py} = frontier[idx];
+    frontier.splice(idx, 1); if(inTree[y][x]) continue;
+    inTree[y][x] = true; edges.push({from: {x:px, y:py}, to: {x, y}}); addNeighbors(x, y);
+  }
+  return {edges, cells};
+}
+
+function generateArrows(mask) {
+  const h = mask.length, w = mask[0].length;
+  const {edges, cells} = buildMaze(mask);
+  const exits = [];
+  for(const {x,y} of cells) {
+    for(let d=0; d<4; d++){
+      const [dx,dy] = DIRS[d]; let cx = x+dx, cy = y+dy; let clear = true;
+      while(cx>=0 && cx<w && cy>=0 && cy<h){
+        if(mask[cy][cx] === 1) { clear = false; break; } cx += dx; cy += dy;
+      }
+      if(clear) { exits.push({x, y, dir: d}); break; }
+    }
+  }
+  const arrows = {}; const queue = [];
+  for(const ex of exits) { const k = ex.x+','+ex.y; arrows[k] = ex.dir; queue.push({x: ex.x, y: ex.y}); }
+
+  const neighbors = {};
+  for(const e of edges) {
+    const k1 = e.from.x+','+e.from.y; const k2 = e.to.x+','+e.to.y;
+    if(!neighbors[k1]) neighbors[k1] = []; if(!neighbors[k2]) neighbors[k2] = [];
+    neighbors[k1].push(e.to); neighbors[k2].push(e.from);
+  }
+
+  while(queue.length) {
+    const {x,y} = queue.shift(); const k = x+','+y; const nbs = neighbors[k] || [];
+    for(const nb of nbs) {
+      const nk = nb.x+','+nb.y;
+      if(arrows[nk] === undefined) {
+        let dir = -1;
+        for(let d=0; d<4; d++) if(x === nb.x + DIRS[d][0] && y === nb.y + DIRS[d][1]) { dir = d; break; }
+        if(dir !== -1) { arrows[nk] = dir; queue.push(nb); }
+      }
+    }
+  }
+
+  const grid = Array.from({length: h}, () => Array(w).fill(null));
+  let total = 0;
+  for(const {x,y} of cells) { const k = x+','+y; if(arrows[k] !== undefined) { grid[y][x] = arrows[k]; total++; } }
+  return { grid, total, width: w, height: h, mask };
+}
+
+const state = {
+  level: 1, width: 0, height: 0, grid: null, mask: null, total: 0, removed: 0,
+  lives: 3, maxLives: 3, animations: [], shakes: [], hint: null, hintUntil: 0, pathHighlight: null,
+  running: false, won: false, lastTick: 0
+};
+
+const canvas = $('canvas'); const ctx = canvas.getContext('2d');
+let boardSize = 400; let dprNow = 1;
+
+function fitCanvas(){
+  const board = $('board'); const r = board.getBoundingClientRect();
+  const avail = Math.min(r.width, r.height) - 40;
+  if(!avail || avail < 60) return;
+  boardSize = Math.floor(avail); dprNow = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round((boardSize + 40) * dprNow); canvas.height = Math.round((boardSize + 40) * dprNow);
+  canvas.style.width = (boardSize + 40) + 'px'; canvas.style.height = (boardSize + 40) + 'px';
+  ctx.setTransform(dprNow,0,0,dprNow,0,0);
+}
+
+function startLevel(n){
+  n = clamp(n, 1, 50); state.level = n;
+  
+  // Логика повторов: 16 фигур * 4 поворота = 64 варианта (нам нужно 50)
+  const shapeIndex = (n - 1) % SHAPES.length;
+  const rotation = Math.floor((n - 1) / SHAPES.length); // 0, 1, 2, 3
+
+  let mask = parseShape(SHAPES[shapeIndex].grid);
+  for(let i=0; i<rotation; i++) mask = rotateMatrix(mask);
+  
+  mask = getLargestComponent(mask);
+  
+  let minX = mask[0].length, maxX = 0, minY = mask.length, maxY = 0;
+  for(let y=0; y<mask.length; y++) for(let x=0; x<mask[y].length; x++) if(mask[y][x]){
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+  }
+  const w = maxX - minX + 1; const h = maxY - minY + 1;
+  const cropped = Array.from({length: h}, (_, y) => Array.from({length: w}, (_, x) => mask[y+minY][x+minX]));
+
+  const result = generateArrows(cropped);
+  state.grid = result.grid; state.mask = result.mask; state.total = result.total;
+  state.width = result.width; state.height = result.height;
+
+  state.removed = 0; state.lives = state.maxLives; state.animations = []; state.shakes = [];
+  state.hint = null; state.pathHighlight = null; state.running = true; state.won = false;
+
+  hideOverlay(); updateHUD(); requestAnimationFrame(fitCanvas); beep(440, 0.06, 'triangle', 0.04);
+}
+
+function updateHUD(){
+  const left = state.total - state.removed; $('hudLevel').textContent = 'Ур. ' + state.level + ' · ' + left;
+  const filled = '♥'.repeat(Math.max(0, state.lives)); const empty = state.maxLives - state.lives;
+  $('hudHearts').innerHTML = filled + (empty > 0 ? '<span class="empty">' + '♥'.repeat(empty) + '</span>' : '');
+}
+
+function isClear(x, y, dir){
+  const [dx,dy] = DIRS[dir]; let cx = x + dx, cy = y + dy;
+  while(cx >= 0 && cx < state.width && cy >= 0 && cy < state.height){
+    if(state.grid[cy][cx] !== null) return false; cx += dx; cy += dy;
+  }
+  return true;
+}
+
+function tryPick(x, y){
+  if(!state.running || state.won) return;
+  if(x < 0 || x >= state.width || y < 0 || y >= state.height) return;
+  const dir = state.grid[y][x]; if(dir === null) return;
+
+  if(isClear(x, y, dir)){
+    state.grid[y][x] = null; state.removed++; state.animations.push({ x, y, dir, progress: 0, duration: 350 });
+    beep(600 + state.removed*15, 0.07, 'sine', 0.05); updateHUD();
+    if(state.removed === state.total) winLevel();
+  } else {
+    state.lives--; state.shakes.push({ x, y, t: 0 }); beep(160, 0.18, 'sawtooth', 0.06);
+    updateHUD(); if(state.lives <= 0) loseLevel();
+  }
+}
+
+function winLevel(){
+  state.won = true; state.running = false; progress.done[state.level] = true;
+  if(progress.unlocked < state.level + 1) progress.unlocked = Math.min(50, state.level + 1);
+  saveProgress();
+  beep(660, 0.1, 'sine', 0.06); setTimeout(()=>beep(880, 0.12, 'sine', 0.06), 90); setTimeout(()=>beep(1320, 0.2, 'sine', 0.06), 200);
+  const card = $('overlayCard'); card.classList.remove('lose');
+  $('ovTitle').textContent = state.level >= 50 ? 'Все пройдено!' : 'Уровень пройден!';
+  $('ovStats').innerHTML = state.level >= 50 ? 'Невероятно! 50 фигур собрано.' : 'Стрелок: ' + state.total + '<br>Сердец: ' + state.lives;
+  $('btnNext').textContent = state.level >= 50 ? 'В меню' : 'Дальше →';
+  $('overlay').classList.remove('hidden');
+}
+
+function loseLevel(){
+  state.running = false; const card = $('overlayCard'); card.classList.add('lose');
+  $('ovTitle').textContent = 'Сердца закончились'; $('ovStats').innerHTML = 'Убрано: ' + state.removed + ' из ' + state.total;
+  $('btnNext').textContent = 'В меню'; $('overlay').classList.remove('hidden'); beep(200, 0.3, 'sawtooth', 0.07);
+}
+
+function hideOverlay(){ $('overlay').classList.add('hidden'); }
+
+function showHint(){
+  if(!state.running || state.won) return;
+  const clear = [];
+  for(let y=0;y<state.height;y++) for(let x=0;x<state.width;x++) if(state.grid[y][x] !== null && isClear(x, y, state.grid[y][x])) clear.push({x,y});
+  if(clear.length){ state.hint = clear[Math.floor(Math.random()*clear.length)]; state.hintUntil = performance.now() + 2000; beep(700, 0.1, 'triangle', 0.05); }
+}
+
+function showPathFor(x, y){
+  if(x < 0 || x >= state.width || y < 0 || y >= state.height) return;
+  const dir = state.grid[y][x]; if(dir === null) return;
+  state.pathHighlight = { x, y, dir, until: performance.now() + 800 }; beep(500, 0.05, 'sine', 0.03);
+}
+
+function render(ts){
+  if(!state.grid) return;
+  const S = boardSize; const n = Math.max(state.width, state.height); const cell = S / n; const padding = 20;
+  ctx.setTransform(dprNow,0,0,dprNow,0,0); ctx.clearRect(0,0,canvas.width/dprNow, canvas.height/dprNow); ctx.translate(padding, padding);
+  ctx.fillStyle = '#060913'; ctx.fillRect(0, 0, S, S);
+  const now = performance.now(); const hintActive = state.hint && now < state.hintUntil;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+  for(let y=0;y<state.height;y++) for(let x=0;x<state.width;x++) if(state.mask[y][x]) ctx.fillRect(x*cell, y*cell, cell, cell);
+
+  ctx.lineWidth = Math.max(2.5, cell * 0.15); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+
+  for(let y=0;y<state.height;y++) for(let x=0;x<state.width;x++){
+    const dir = state.grid[y][x]; if(dir === null) continue;
+    const cx = (x + 0.5) * cell; const cy = (y + 0.5) * cell;
+    let offsetX = 0; const sh = state.shakes.find(s => s.x === x && s.y === y);
+    if(sh) offsetX = Math.sin(sh.t/20) * 5 * (1 - sh.t/300);
+    const len = cell * 0.35; const headLen = cell * 0.25; const headW = cell * 0.18;
+    let sx = cx + offsetX, sy = cy, ex = cx + offsetX, ey = cy;
+    if(dir === 0) { sy = cy + len; ey = cy - len; } else if(dir === 1) { sx = cx - len + offsetX; ex = cx + len + offsetX; }
+    else if(dir === 2) { sy = cy - len; ey = cy + len; } else if(dir === 3) { sx = cx + len + offsetX; ex = cx - len + offsetX; }
+    const isHint = hintActive && state.hint.x === x && state.hint.y === y;
+    const color = isHint ? '#ffffff' : NEON_COLORS[dir];
+    ctx.strokeStyle = color; ctx.fillStyle = color;
+    ctx.save(); ctx.shadowColor = color; ctx.shadowBlur = isHint ? 15 : 8;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.translate(ex, ey); ctx.rotate(DIR_ANGLE[dir]);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-headLen, -headW); ctx.lineTo(-headLen, headW); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  if(state.pathHighlight && now < state.pathHighlight.until){
+    const ph = state.pathHighlight; const [dx,dy] = DIRS[ph.dir];
+    ctx.save(); ctx.lineWidth = Math.max(3, cell * 0.25); ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)'; ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 15;
+    ctx.beginPath(); let cx = (ph.x + 0.5) * cell; let cy = (ph.y + 0.5) * cell; ctx.moveTo(cx, cy);
+    let tx = ph.x, ty = ph.y;
+    while(true){
+      tx += dx; ty += dy;
+      if(tx < 0 || tx >= state.width || ty < 0 || ty >= state.height) { cx += dx * cell * 0.5; cy += dy * cell * 0.5; ctx.lineTo(cx, cy); break; }
+      cx = (tx + 0.5) * cell; cy = (ty + 0.5) * cell; ctx.lineTo(cx, cy);
+      if(state.grid[ty][tx] !== null) break;
+    }
+    ctx.stroke(); ctx.restore();
+  }
+
+  for(const a of state.animations){
+    const cx0 = (a.x + 0.5) * cell; const cy0 = (a.y + 0.5) * cell; const [dx,dy] = DIRS[a.dir];
+    const dist = a.progress * cell * (n + 2); const cx = cx0 + dx * dist; const cy = cy0 + dy * dist; const alpha = 1 - a.progress;
+    ctx.save(); ctx.globalAlpha = alpha; const color = NEON_COLORS[a.dir];
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = Math.max(2.5, cell * 0.15); ctx.shadowColor = color; ctx.shadowBlur = 8;
+    const len = cell * 0.35; const headLen = cell * 0.25; const headW = cell * 0.18;
+    let sx = cx, sy = cy, ex = cx, ey = cy;
+    if(a.dir === 0) { sy = cy + len; ey = cy - len; } else if(a.dir === 1) { sx = cx - len; ex = cx + len; }
+    else if(a.dir === 2) { sy = cy - len; ey = cy + len; } else if(a.dir === 3) { sx = cx + len; ex = cx - len; }
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.translate(ex, ey); ctx.rotate(DIR_ANGLE[a.dir]);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-headLen, -headW); ctx.lineTo(-headLen, headW); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  ctx.setTransform(dprNow,0,0,dprNow,0,0);
+}
+
+function loop(ts){
+  requestAnimationFrame(loop); if(currentScreen !== 'game') return;
+  const dt = Math.min(50, ts - (state.lastTick || ts)); state.lastTick = ts;
+  state.animations = state.animations.filter(a => { a.progress += dt / a.duration; return a.progress < 1; });
+  state.shakes = state.shakes.filter(s => { s.t += dt; return s.t < 300; });
+  render(ts);
+}
+
+function getClosestArrow(e){
+  const rect = canvas.getBoundingClientRect(); const px = e.clientX - rect.left - 20; const py = e.clientY - rect.top - 20;
+  const n = Math.max(state.width, state.height); const cell = boardSize / n;
+  let bestDist = Infinity; let bestCell = null;
+  for (let y = 0; y < state.height; y++) for (let x = 0; x < state.width; x++) if (state.grid[y][x] !== null) {
+    const cx = (x + 0.5) * cell; const cy = (y + 0.5) * cell;
+    const dist = Math.hypot(px - cx, py - cy);
+    if (dist < cell * 1.2 && dist < bestDist) { bestDist = dist; bestCell = { x, y }; }
+  }
+  return bestCell;
+}
+
+let pointerState = null;
+canvas.addEventListener('pointerdown', e => {
+  if(!state.running) return; const c = getClosestArrow(e); if(!c) return;
+  pointerState = { x:c.x, y:c.y, longPressed:false, timer:null };
+  pointerState.timer = setTimeout(() => { if(pointerState){ pointerState.longPressed = true; showPathFor(c.x, c.y); } }, 300);
+});
+canvas.addEventListener('pointerup', e => {
+  if(!pointerState) return; clearTimeout(pointerState.timer);
+  if(!pointerState.longPressed) tryPick(pointerState.x, pointerState.y);
+  pointerState = null;
+});
+canvas.addEventListener('pointercancel', () => { if(pointerState){ clearTimeout(pointerState.timer); pointerState = null; } });
+canvas.addEventListener('pointerleave', () => { if(pointerState){ clearTimeout(pointerState.timer); pointerState = null; } });
+
+document.addEventListener('keydown', e => {
+  if(currentScreen !== 'game') return; const k = e.key.toLowerCase();
+  if(k === 'h' || k === 'р') showHint();
+  else if(k === 'r' || k === 'к'){ if(!state.won) startLevel(state.level); }
+  else if(k === 'escape') showScreen('levels');
+});
+
+function updateMenu(){
+  const doneCount = Object.keys(progress.done).length;
+  $('menuProgress').textContent = 'Открыто: ' + progress.unlocked + ' / 50   ·   пройдено: ' + doneCount;
+  $('btnPlay').textContent = progress.unlocked > 1 ? 'Продолжить — уровень ' + progress.unlocked : 'Играть';
+}
+
+function renderLevels(){
+  const grid = $('levelGrid'); grid.innerHTML = ''; const frag = document.createDocumentFragment();
+  for(let i=1;i<=50;i++){
+    const b = document.createElement('button'); b.className = 'lvl';
+    const locked = i > progress.unlocked; if(locked) b.classList.add('locked');
+    if(progress.done[i]) b.classList.add('done'); b.textContent = i; b.disabled = locked;
+    if(!locked) b.addEventListener('click', () => { beep(520, 0.06, 'triangle', 0.04); showScreen('game'); startLevel(i); });
+    frag.appendChild(b);
+  }
+  grid.appendChild(frag);
+}
+
+$('btnPlay').addEventListener('click', () => { beep(520, 0.06, 'triangle', 0.04); showScreen('game'); startLevel(progress.unlocked); });
+$('btnLevels').addEventListener('click', () => showScreen('levels'));
+$('btnGameBack').addEventListener('click', () => showScreen('levels'));
+$('btnRestart').addEventListener('click', () => { if(!state.won) startLevel(state.level); });
+$('btnHint').addEventListener('click', showHint);
+$('btnAgain').addEventListener('click', () => startLevel(state.level));
+$('btnToLevels').addEventListener('click', () => showScreen('levels'));
+$('btnNext').addEventListener('click', () => { if(!state.won) { showScreen('menu'); return; } if(state.level < 50) startLevel(state.level + 1); else showScreen('menu'); });
+document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => showScreen('menu')));
+$('btnReset').addEventListener('click', () => { if(confirm('Сбросить весь прогресс?')){ progress = { unlocked:1, done:{} }; saveProgress(); updateMenu(); } });
+
+window.addEventListener('resize', () => { if(currentScreen === 'game') fitCanvas(); });
+window.addEventListener('orientationchange', () => { setTimeout(() => { if(currentScreen === 'game') fitCanvas(); }, 250); });
+
+loadProgress(); showScreen('menu'); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
