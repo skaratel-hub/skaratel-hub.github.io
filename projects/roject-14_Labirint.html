@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#05070d" />
+<title>Гиро-Лабиринт — вид сверху</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body {
+    width:100%; height:100%; overflow:hidden; background:#000;
+    font-family:-apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent;
+  }
+  body { display:flex; align-items:center; justify-content:center; }
+
+  #stage { position:relative; overflow:hidden; background:#05070d; }
+
+  #c { display:block; width:100%; height:100%; touch-action:none; }
+
+  #hud {
+    position:absolute; inset:0 0 auto 0; padding:12px 14px;
+    display:flex; justify-content:space-between; align-items:flex-start;
+    pointer-events:none; color:#cfe4ff; font-size:13px; font-weight:700;
+    letter-spacing:.08em; text-shadow:0 0 14px #000;
+  }
+  #hudRight { display:flex; flex-direction:column; gap:6px; align-items:flex-end; }
+  #orientBtns { display:flex; gap:5px; }
+  .miniBtn {
+    pointer-events:auto; cursor:pointer; font-size:11px; font-weight:600;
+    padding:6px 10px; border-radius:8px; color:#cfe4ff;
+    border:1px solid rgba(120,180,255,.28); background:rgba(20,40,70,.55);
+    letter-spacing:.06em;
+  }
+  .miniBtn:active { background:rgba(70,130,210,.55); }
+  .miniBtn.active {
+    color:#eaf5ff; border-color:#5c9bff;
+    background:linear-gradient(180deg,#2a4a7c,#1a3055);
+    box-shadow:0 0 16px rgba(90,160,255,.35);
+  }
+
+  #msg {
+    position:absolute; top:40%; left:0; right:0; text-align:center; color:#fff;
+    font-size:26px; font-weight:800; letter-spacing:.16em; opacity:0;
+    transition:opacity .35s; pointer-events:none;
+    text-shadow:0 0 26px #5cf, 0 0 6px #000;
+  }
+  #fade { position:absolute; inset:0; background:#000; opacity:0; pointer-events:none; }
+
+  #start {
+    position:fixed; inset:0; z-index:20; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:14px; padding:26px;
+    text-align:center; color:#dbe9ff;
+    background:radial-gradient(circle at 50% 38%, #16233b 0%, #05070d 72%);
+  }
+  #start h1 {
+    font-size:clamp(22px,6.5vw,32px); letter-spacing:.18em; font-weight:800;
+    background:linear-gradient(90deg,#6cf,#a58cff,#6cf);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  #start p { font-size:14px; line-height:1.6; opacity:.82; max-width:380px; }
+
+  #orientPick { display:flex; gap:8px; margin-top:6px; }
+  .segBtn {
+    padding:12px 18px; border-radius:12px; font-size:13px; font-weight:700;
+    letter-spacing:.08em; cursor:pointer; color:#9fc0e8;
+    border:1px solid rgba(110,160,230,.35); background:rgba(20,40,70,.5);
+  }
+  .segBtn.active {
+    color:#eaf5ff; border-color:#5c9bff;
+    background:linear-gradient(180deg,#2a4a7c,#1a3055);
+    box-shadow:0 0 22px rgba(90,160,255,.35);
+  }
+  #startBtn {
+    margin-top:6px; padding:16px 46px; border-radius:40px;
+    border:1px solid #4d7fc4; color:#dff0ff; font-size:17px; font-weight:800;
+    letter-spacing:.18em; cursor:pointer;
+    background:linear-gradient(180deg,#1d3a63,#122544);
+    box-shadow:0 0 34px rgba(90,160,255,.32);
+  }
+  #startBtn:active { transform:scale(.97); }
+  .small { font-size:12px; opacity:.45; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <canvas id="c"></canvas>
+
+  <div id="hud">
+    <div id="lvl">УРОВЕНЬ 1</div>
+    <div id="hudRight">
+      <div id="status" class="miniBtn">центровка</div>
+      <div id="orientBtns">
+        <button class="miniBtn" data-mode="landscape">ГОР</button>
+        <button class="miniBtn" data-mode="portrait">ВЕР</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="msg"></div>
+  <div id="fade"></div>
+</div>
+
+<div id="start">
+  <h1>ГИРО-ЛАБИРИНТ</h1>
+  <p>Вид сверху. Наклоняй телефон — шарик катится туда, куда наклонена поверхность.</p>
+  <p>В тупиках стоят пружины — они отбросят тебя назад, ближе к началу.</p>
+  <p>Найди светящуюся дыру и провались на новый уровень.</p>
+
+  <div id="orientPick">
+    <button class="segBtn" data-mode="landscape">▭ Горизонтально</button>
+    <button class="segBtn" data-mode="portrait">▯ Вертикально</button>
+  </div>
+
+  <button id="startBtn">НАЧАТЬ</button>
+  <p class="small">На компьютере: WASD / стрелки. Кнопка справа сверху — центровка гироскопа.</p>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+/* ============================================================
+   КОНСТАНТЫ
+   ============================================================ */
+const CELL       = 1.9;     // размер клетки лабиринта, м
+const WALL_H     = 1.5;     // высота стен, м
+const BALL_R     = 0.42;    // радиус шарика (как футбольный мяч), м
+const ACCEL      = 26.0;    // ускорение от наклона
+const DAMP       = 1.4;     // сопротивление качению
+const MAXSPD     = 7.0;     // макс. скорость, м/с
+const TILT       = 12 * Math.PI / 180; // наклон камеры для объёма
+const SMALL_VIEW = 9.0;     // видимый размер по меньшей стороне экрана, м
+
+/* ============================================================
+   РЕНДЕРЕР / СЦЕНА / КАМЕРА
+   ============================================================ */
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x05070d);
+scene.fog = new THREE.FogExp2(0x05070d, 0.008);
+
+const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 200);
+camera.up.set(0, 0, -1);   // экранный «верх» = мировой −Z
+
+/* ============================================================
+   РАЗМЕТКА: фиксированная ориентация сцены (без авто-поворота)
+   ============================================================ */
+const stage = document.getElementById('stage');
+let mode = 'portrait';
+let stageAspect = 9/16;
+
+function applyLayout() {
+  const ar = (mode === 'landscape') ? 16/9 : 9/16;
+  const vw = innerWidth, vh = innerHeight;
+  let w, h;
+  if (vw / vh > ar) { h = vh; w = h * ar; }
+  else              { w = vw; h = w / ar; }
+
+  w = Math.max(1, Math.floor(w));
+  h = Math.max(1, Math.floor(h));
+
+  stage.style.width  = w + 'px';
+  stage.style.height = h + 'px';
+
+  stageAspect = w / h;
+  renderer.setSize(w, h, false);
+  updateCameraFrustum();
+  syncOrientationButtons();
+}
+
+function updateCameraFrustum() {
+  let halfW, halfH;
+  if (stageAspect >= 1) {
+    halfH = SMALL_VIEW / 2;
+    halfW = halfH * stageAspect;
+  } else {
+    halfW = SMALL_VIEW / 2;
+    halfH = halfW / stageAspect;
+  }
+  camera.left   = -halfW;
+  camera.right  =  halfW;
+  camera.top    =  halfH;
+  camera.bottom = -halfH;
+  camera.updateProjectionMatrix();
+}
+
+function syncOrientationButtons() {
+  document.querySelectorAll('[data-mode]').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === mode);
+  });
+}
+
+async function setMode(m, tryLock) {
+  mode = m;
+  applyLayout();
+
+  if (tryLock && ('ontouchstart' in window)) {
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+      }
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock(m === 'landscape' ? 'landscape' : 'portrait');
+      }
+    } catch (e) { /* не поддерживается — просто не блокируем */ }
+  }
+  applyLayout();
+}
+
+/* ============================================================
+   СВЕТ
+   ============================================================ */
+scene.add(new THREE.HemisphereLight(0x9fc6ff, 0x101828, 1.3));
+
+const dirLight = new THREE.DirectionalLight(0xfff0d0, 1.8);
+dirLight.position.set(6, 12, 8);
+scene.add(dirLight);
+
+const ballLight = new THREE.PointLight(0x8ac0ff, 2.5, 7, 2);
+scene.add(ballLight);
+
+/* ============================================================
+   ТЕКСТУРЫ
+   ============================================================ */
+function makeWallTexture() {
+  const S = 128;
+  const cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#1e2a3d'; g.fillRect(0,0,S,S);
+  for (let i = 0; i < 400; i++) {
+    const x = Math.random()*S, y = Math.random()*S;
+    const r = Math.random()*2.5 + 0.8;
+    const l = 26 + Math.random()*28;
+    g.fillStyle = `hsla(210, 22%, ${l}%, ${0.35 + Math.random()*0.4})`;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI*2); g.fill();
+  }
+  g.strokeStyle = 'rgba(0,0,0,0.35)';
+  g.lineWidth = 4;
+  g.strokeRect(0,0,S,S);
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+function makeFloorTexture() {
+  const S = 128;
+  const cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#141d2b'; g.fillRect(0,0,S,S);
+  g.strokeStyle = 'rgba(90,140,200,0.15)';
+  g.lineWidth = 2;
+  g.strokeRect(1, 1, S-2, S-2);
+  for (let i = 0; i < 80; i++) {
+    g.fillStyle = `rgba(80,120,170,${0.05 + Math.random()*0.1})`;
+    g.fillRect(Math.random()*S, Math.random()*S, 2, 2);
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+function makeBallTexture() {
+  const S = 256;
+  const cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#f4f4f6'; g.fillRect(0,0,S,S);
+  const pent = (cx, cy, r, rot) => {
+    g.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const a = rot + i * Math.PI*2/5;
+      const x = cx + Math.cos(a)*r, y = cy + Math.sin(a)*r;
+      i === 0 ? g.moveTo(x,y) : g.lineTo(x,y);
+    }
+    g.closePath(); g.fill();
+  };
+  g.fillStyle = '#141418';
+  const pitch = 52;
+  for (let row = -1; row <= S/pitch + 1; row++) {
+    for (let col = -1; col <= S/pitch + 1; col++) {
+      const cx = col*pitch + (row % 2 ? pitch/2 : 0);
+      const cy = row*pitch;
+      pent(cx, cy, 17, Math.PI/2);
+    }
+  }
+  g.strokeStyle = 'rgba(0,0,0,0.18)';
+  g.lineWidth = 1;
+  for (let i = 0; i < S; i += 8) {
+    g.beginPath(); g.moveTo(0, i); g.lineTo(S, i); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+const wallTexBase  = makeWallTexture();
+const floorTexBase = makeFloorTexture();
+const ballTex      = makeBallTexture();
+
+/* ============================================================
+   МАТЕРИАЛЫ
+   ============================================================ */
+const wallMat = new THREE.MeshStandardMaterial({ map: wallTexBase, roughness: 0.92, metalness: 0.08 });
+
+/* ============================================================
+   ШАРИК
+   ============================================================ */
+const ballGroup = new THREE.Group();
+scene.add(ballGroup);
+
+const ballMat = new THREE.MeshStandardMaterial({
+  map: ballTex,
+  roughness: 0.5,
+  metalness: 0.05,
+  emissive: 0x3a5070,
+  emissiveIntensity: 0.5,
+});
+const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 32, 24), ballMat);
+ballGroup.add(ballMesh);
+
+const glowGeo = new THREE.CircleGeometry(BALL_R * 1.55, 28);
+const glowMat = new THREE.MeshBasicMaterial({
+  color: 0x5ea8ff, transparent: true, opacity: 0.30,
+  blending: THREE.AdditiveBlending, depthWrite: false
+});
+const ballGlow = new THREE.Mesh(glowGeo, glowMat);
+ballGlow.rotation.x = -Math.PI/2;
+ballGlow.position.y = 0.01;
+scene.add(ballGlow);
+
+/* ============================================================
+   ПРУЖИНЫ И ЦЕЛЬ
+   ============================================================ */
+const springGlowMat = new THREE.MeshBasicMaterial({
+  color: 0xffae1c, transparent: true, opacity: 0.42, side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending, depthWrite: false
+});
+const springMetalMat = new THREE.MeshStandardMaterial({
+  color: 0xffa524, emissive: 0xff5a00, emissiveIntensity: 1.4, metalness: 0.75, roughness: 0.32
+});
+const springBaseMat = new THREE.MeshStandardMaterial({ color: 0x2b3448, metalness: 0.85, roughness: 0.45 });
+
+const goalRingMat = new THREE.MeshBasicMaterial({ color: 0x3affd5 });
+const goalHoleMat = new THREE.MeshBasicMaterial({ color: 0x000205 });
+const goalBeamMat = new THREE.MeshBasicMaterial({
+  color: 0x3affd5, transparent: true, opacity: 0.10,
+  blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+});
+
+/* ============================================================
+   ГЕНЕРАЦИЯ ЛАБИРИНТА
+   ============================================================ */
+let W = 0, N = 0, grid = null;
+
+function generateMaze(n) {
+  const w = 2*n + 1;
+  const g = new Uint8Array(w*w).fill(1);
+  const visited = new Uint8Array(n*n);
+  const stack = [[0,0]];
+  visited[0] = 1;
+  g[1*w + 1] = 0;
+
+  while (stack.length) {
+    const [cx, cy] = stack[stack.length-1];
+    const opts = [];
+    if (cx > 0     && !visited[cy*n + cx-1]) opts.push([-1, 0]);
+    if (cx < n-1   && !visited[cy*n + cx+1]) opts.push([ 1, 0]);
+    if (cy > 0     && !visited[(cy-1)*n + cx]) opts.push([0, -1]);
+    if (cy < n-1   && !visited[(cy+1)*n + cx]) opts.push([0,  1]);
+    if (!opts.length) { stack.pop(); continue; }
+
+    const [dx, dy] = opts[(Math.random()*opts.length)|0];
+    const nx = cx + dx, ny = cy + dy;
+    visited[ny*n + nx] = 1;
+    g[(2*cy + 1 + dy)*w + (2*cx + 1 + dx)] = 0;
+    g[(2*ny + 1)    *w + (2*nx + 1)   ] = 0;
+    stack.push([nx, ny]);
+  }
+  return { w, g };
+}
+
+function findDeadEnds() {
+  const res = [];
+  for (let gy = 1; gy < W-1; gy += 2) {
+    for (let gx = 1; gx < W-1; gx += 2) {
+      if (grid[gy*W + gx] !== 0) continue;
+      let walls = 0;
+      if (grid[(gy-1)*W + gx] === 1) walls++;
+      if (grid[(gy+1)*W + gx] === 1) walls++;
+      if (grid[gy*W + gx-1]   === 1) walls++;
+      if (grid[gy*W + gx+1]   === 1) walls++;
+      if (walls === 3) res.push({ gx, gy });
+    }
+  }
+  return res;
+}
+
+/* ============================================================
+   ОБЪЕКТЫ УРОВНЯ
+   ============================================================ */
+let levelGroup = null;
+let floorTex   = null;
+let goalObj    = null;
+let goalPos    = { x:0, z:0 };
+const springs  = [];
+
+function makeSpring(x, z) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.50, 0.82, 30), springGlowMat);
+  ring.rotation.x = -Math.PI/2;
+  ring.position.y = 0.012;
+  g.add(ring);
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.46, 0.08, 22), springBaseMat);
+  base.position.y = 0.04;
+  g.add(base);
+
+  for (let i = 0; i < 3; i++) {
+    const t = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.05, 8, 24), springMetalMat);
+    t.rotation.x = Math.PI/2;
+    t.position.y = 0.14 + i*0.13;
+    g.add(t);
+  }
+
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.07, 22), springMetalMat);
+  cap.position.y = 0.55;
+  g.add(cap);
+
+  g.userData = { phase: Math.random()*Math.PI*2, hit: 0, ring };
+  return g;
+}
+
+function makeGoal(x, z) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(0.62, 32), goalHoleMat);
+  hole.rotation.x = -Math.PI/2;
+  hole.position.y = 0.014;
+  g.add(hole);
+
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.85, 34), goalRingMat);
+  ring.rotation.x = -Math.PI/2;
+  ring.position.y = 0.015;
+  g.add(ring);
+
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 3.0, 22, 1, true), goalBeamMat);
+  beam.position.y = 1.5;
+  g.add(beam);
+
+  const light = new THREE.PointLight(0x3affd5, 3, 7, 2);
+  light.position.y = 0.35;
+  g.add(light);
+
+  g.userData = { ring, beam };
+  return g;
+}
+
+/* ============================================================
+   ПОСТРОЕНИЕ УРОВНЯ
+   ============================================================ */
+function buildLevel(levelNum) {
+  if (levelGroup) {
+    levelGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+    scene.remove(levelGroup);
+    levelGroup = null;
+  }
+  if (floorTex) { floorTex.dispose(); floorTex = null; }
+  springs.length = 0;
+
+  N = Math.min(5 + levelNum, 11);
+  const m = generateMaze(N);
+  W = m.w; grid = m.g;
+
+  levelGroup = new THREE.Group();
+  scene.add(levelGroup);
+
+  const size = W * CELL;
+
+  /* ---- пол ---- */
+  floorTex = floorTexBase.clone();
+  floorTex.needsUpdate = true;
+  floorTex.repeat.set(W, W);
+  const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 1, metalness: 0 });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(size, size), floorMat);
+  floor.rotation.x = -Math.PI/2;
+  levelGroup.add(floor);
+
+  /* ---- стены ---- */
+  const cells = [];
+  for (let gy = 0; gy < W; gy++)
+    for (let gx = 0; gx < W; gx++)
+      if (grid[gy*W + gx] === 1) cells.push([gx, gy]);
+
+  const wallGeo = new THREE.BoxGeometry(1, 1, 1);
+  const inst = new THREE.InstancedMesh(wallGeo, wallMat, cells.length);
+  const m4 = new THREE.Matrix4();
+  const col = new THREE.Color();
+  for (let i = 0; i < cells.length; i++) {
+    const [gx, gy] = cells[i];
+    m4.makeScale(CELL, WALL_H, CELL);
+    m4.setPosition((gx - (W-1)/2) * CELL, WALL_H/2, (gy - (W-1)/2) * CELL);
+    inst.setMatrixAt(i, m4);
+    col.setHSL(0.58 + Math.random()*0.05, 0.24, 0.46 + Math.random()*0.14);
+    inst.setColorAt(i, col);
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+  levelGroup.add(inst);
+
+  /* ---- пружины в тупиках ---- */
+  const deads = findDeadEnds();
+  for (const d of deads) {
+    if (d.gx === 1 && d.gy === 1) continue;
+    if (d.gx === 2*N-1 && d.gy === 2*N-1) continue;
+    const s = makeSpring((d.gx - (W-1)/2)*CELL, (d.gy - (W-1)/2)*CELL);
+    levelGroup.add(s);
+    springs.push(s);
+  }
+
+  /* ---- финишная дыра ---- */
+  const gx0 = 2*N-1, gy0 = 2*N-1;
+  goalPos = { x: (gx0 - (W-1)/2)*CELL, z: (gy0 - (W-1)/2)*CELL };
+  goalObj = makeGoal(goalPos.x, goalPos.z);
+  levelGroup.add(goalObj);
+}
+
+/* ============================================================
+   ВВОД
+   ============================================================ */
+const input = { f: 0, r: 0 };   // f: +1 = вниз по экрану, r: +1 = вправо
+const gyro  = { active:false, beta:0, gamma:0 };
+let calib   = null;
+const keys  = Object.create(null);
+
+function handleOrientation(e) {
+  if (e.beta === null || e.gamma === null) return;
+  gyro.beta  = e.beta;
+  gyro.gamma = e.gamma;
+  if (!calib) calib = { b: e.beta, g: e.gamma };
+  if (!gyro.active) {
+    gyro.active = true;
+    document.getElementById('status').textContent = 'центровка';
+  }
+}
+
+const clamp = (v,a,b) => v < a ? a : (v > b ? b : v);
+const dz = (v, d) => Math.abs(v) < d ? 0 : v - Math.sign(v)*d;
+const norm180 = v => { v = v % 360; if (v > 180) v -= 360; if (v < -180) v += 360; return v; };
+
+function getOrientationAngle() {
+  if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
+  if (typeof window.orientation === 'number') return ((window.orientation % 360) + 360) % 360;
+  return 0;
+}
+
+function updateInput() {
+  let f = 0, r = 0;
+
+  if (gyro.active && calib) {
+    const b = norm180(gyro.beta  - calib.b);
+    const g = norm180(gyro.gamma - calib.g);
+
+    const ang = getOrientationAngle() * Math.PI / 180;
+    const c = Math.cos(ang), s = Math.sin(ang);
+
+    // Ускорение в системе координат устройства:
+    //   по X устройства (вправо)  → gamma
+    //   по Y устройства (вверх)   → −beta   (наклон верхнего края вверх = шарик катится вниз)
+    const ax = g;
+    const ay = -b;
+
+    // Экранные оси в системе устройства:
+    //   вправо = (cos, -sin),  вверх = (sin, cos)
+    const aRight = ax * c - ay * s;
+    const aUp    = ax * s + ay * c;
+
+    r = clamp(dz( aRight, 1.2) / 16, -1, 1);
+    f = clamp(dz(-aUp,    1.2) / 16, -1, 1);   // +f = вниз по экрану
+  }
+
+  // Клавиатура
+  let kf = 0, kr = 0;
+  if (keys['KeyW'] || keys['ArrowUp'])    kf -= 1;
+  if (keys['KeyS'] || keys['ArrowDown'])  kf += 1;
+  if (keys['KeyD'] || keys['ArrowRight']) kr += 1;
+  if (keys['KeyA'] || keys['ArrowLeft'])  kr -= 1;
+  if (kf || kr) {
+    const l = Math.hypot(kf, kr);
+    f = kf / l;
+    r = kr / l;
+  }
+
+  input.f = f;
+  input.r = r;
+}
+
+addEventListener('keydown', e => { keys[e.code] = true; if (e.code.startsWith('Arrow')) e.preventDefault(); });
+addEventListener('keyup',   e => { keys[e.code] = false; });
+
+/* ============================================================
+   СОСТОЯНИЕ ИГРЫ
+   ============================================================ */
+const G = {
+  level: 1,
+  state: 'menu',          // menu | play | rewind | falling
+  ball: { x:0, y:BALL_R, z:0 },
+  vel:  { x:0, z:0 },
+  camX: 0,
+  camZ: 0,
+  trail: [],
+  rewind: null,
+  fallV: 0,
+  fallT: 0,
+  cool: 0,
+  shake: 0,
+};
+
+/* ============================================================
+   ФИЗИКА ШАРИКА
+   ============================================================ */
+function resolveWall(gx, gy) {
+  const half = (W-1)/2;
+  const cx = (gx - half)*CELL, cz = (gy - half)*CELL;
+  const minX = cx - CELL/2, maxX = cx + CELL/2;
+  const minZ = cz - CELL/2, maxZ = cz + CELL/2;
+
+  const px = G.ball.x, pz = G.ball.z;
+  const qx = Math.max(minX, Math.min(px, maxX));
+  const qz = Math.max(minZ, Math.min(pz, maxZ));
+
+  let dx = px - qx, dz2 = pz - qz;
+  let d2 = dx*dx + dz2*dz2;
+  if (d2 >= BALL_R*BALL_R) return;
+
+  let nx, nz, pen;
+  if (d2 > 1e-9) {
+    const d = Math.sqrt(d2);
+    nx = dx/d; nz = dz2/d;
+    pen = BALL_R - d;
+  } else {
+    const dl = px - minX, dr = maxX - px, dt = pz - minZ, db = maxZ - pz;
+    const m = Math.min(dl, dr, dt, db);
+    if      (m === dl) { nx = -1; nz = 0; pen = dl + BALL_R; }
+    else if (m === dr) { nx =  1; nz = 0; pen = dr + BALL_R; }
+    else if (m === dt) { nx = 0; nz = -1; pen = dt + BALL_R; }
+    else               { nx = 0; nz =  1; pen = db + BALL_R; }
+  }
+
+  G.ball.x += nx*pen;
+  G.ball.z += nz*pen;
+
+  const vn = G.vel.x*nx + G.vel.z*nz;
+  if (vn < 0) {
+    const rest = 0.35;
+    G.vel.x -= (1 + rest)*vn*nx;
+    G.vel.z -= (1 + rest)*vn*nz;
+    G.vel.x *= 0.90;
+    G.vel.z *= 0.90;
+  }
+}
+
+function collideBall() {
+  const half = (W-1)/2;
+  const bgx = G.ball.x/CELL + half;
+  const bgy = G.ball.z/CELL + half;
+  const x0 = Math.floor(bgx) - 1, x1 = Math.floor(bgx) + 1;
+  const y0 = Math.floor(bgy) - 1, y1 = Math.floor(bgy) + 1;
+  for (let cy = y0; cy <= y1; cy++) {
+    for (let cx = x0; cx <= x1; cx++) {
+      if (cx < 0 || cy < 0 || cx >= W || cy >= W) continue;
+      if (grid[cy*W + cx] === 1) resolveWall(cx, cy);
+    }
+  }
+}
+
+/* ============================================================
+   СЛЕД / ПРУЖИНЫ / ФИНИШ
+   ============================================================ */
+function recordTrail() {
+  const t = G.trail;
+  const last = t[t.length-1];
+  if (!last || Math.hypot(G.ball.x - last.x, G.ball.z - last.z) > 0.05) {
+    t.push({ x: G.ball.x, z: G.ball.z });
+    if (t.length > 6000) t.splice(0, 1500);
+  }
+}
+
+function checkSprings() {
+  if (G.cool > 0) return;
+  for (const s of springs) {
+    const dx = G.ball.x - s.position.x;
+    const dz2 = G.ball.z - s.position.z;
+    if (dx*dx + dz2*dz2 < 0.85*0.85) { startRewind(s); return; }
+  }
+}
+
+function startRewind(spr) {
+  const t = G.trail;
+  if (t.length < 2) { G.cool = 0.5; return; }
+
+  const need = 8 + G.level*1.5;
+  let i = t.length - 1, dist = 0;
+  while (i > 0 && dist < need) {
+    dist += Math.hypot(t[i].x - t[i-1].x, t[i].z - t[i-1].z);
+    i--;
+  }
+
+  G.rewind = { t:0, dur:0.9, from:t.length-1, to:Math.max(0, i) };
+  G.state  = 'rewind';
+  G.shake  = 1.4;
+  spr.userData.hit = 1;
+
+  if (navigator.vibrate) navigator.vibrate(70);
+  flashMsg('ПРУЖИНА!', 750);
+}
+
+function startFall() {
+  G.state = 'falling';
+  G.fallV = 0;
+  G.fallT = 0;
+  fadeTo(1, 850);
+  if (navigator.vibrate) navigator.vibrate([25, 45, 25]);
+  flashMsg('ПРОВАЛ!', 900);
+}
+
+/* ============================================================
+   ОБНОВЛЕНИЕ
+   ============================================================ */
+function resetBall() {
+  const gx = 1, gy = 1;
+  G.ball.x = (gx - (W-1)/2) * CELL;
+  G.ball.z = (gy - (W-1)/2) * CELL;
+  G.ball.y = BALL_R;
+  G.vel.x = G.vel.z = 0;
+  G.trail = [{ x:G.ball.x, z:G.ball.z }];
+  G.rewind = null;
+  G.cool = 0.4;
+  G.state = 'play';
+  G.camX = G.ball.x;
+  G.camZ = G.ball.z;
+
+  ballGroup.position.set(G.ball.x, G.ball.y, G.ball.z);
+  ballGlow.position.set(G.ball.x, 0.01, G.ball.z);
+}
+
+function update(dt) {
+  if (G.cool > 0) G.cool -= dt;
+
+  /* ---------------- ИГРА ---------------- */
+  if (G.state === 'play') {
+    updateInput();
+
+    // +X экран = вправо, +Z экран = вниз
+    G.vel.x += input.r * ACCEL * dt;
+    G.vel.z += input.f * ACCEL * dt;
+
+    const damp = Math.exp(-DAMP*dt);
+    G.vel.x *= damp;
+    G.vel.z *= damp;
+
+    let sp = Math.hypot(G.vel.x, G.vel.z);
+    if (sp > MAXSPD) {
+      const k = MAXSPD/sp;
+      G.vel.x *= k; G.vel.z *= k;
+      sp = MAXSPD;
+    }
+
+    G.ball.x += G.vel.x*dt;
+    G.ball.z += G.vel.z*dt;
+    collideBall();
+
+    recordTrail();
+    checkSprings();
+
+    const dgx = G.ball.x - goalPos.x;
+    const dgz = G.ball.z - goalPos.z;
+    if (dgx*dgx + dgz*dgz < 0.55*0.55) startFall();
+  }
+
+  /* ---------------- ОТКАТ ---------------- */
+  else if (G.state === 'rewind') {
+    const rw = G.rewind;
+    rw.t += dt / rw.dur;
+    const k = Math.min(1, rw.t);
+    const e = 1 - Math.pow(1 - k, 3);
+
+    const idx = rw.from + (rw.to - rw.from) * e;
+    const i0 = Math.floor(idx);
+    const i1 = Math.min(G.trail.length - 1, i0 + 1);
+    const fr = idx - i0;
+    const p0 = G.trail[i0], p1 = G.trail[i1];
+
+    G.ball.x = p0.x + (p1.x - p0.x) * fr;
+    G.ball.z = p0.z + (p1.z - p0.z) * fr;
+    G.ball.y = BALL_R + Math.sin(k * Math.PI) * 0.22;
+
+    if (k >= 1) {
+      G.trail = G.trail.slice(0, rw.to + 1);
+      G.ball.y = BALL_R;
+      G.vel.x = G.vel.z = 0;
+      G.state  = 'play';
+      G.cool   = 0.7;
+      G.rewind = null;
+    }
+  }
+
+  /* ---------------- ПАДЕНИЕ ---------------- */
+  else if (G.state === 'falling') {
+    G.fallT += dt;
+    G.fallV += 24 * dt;
+    G.ball.y -= G.fallV * dt;
+
+    if (G.fallT > 1.15) {
+      G.level++;
+      buildLevel(G.level);
+      resetBall();
+      document.getElementById('lvl').textContent = 'УРОВЕНЬ ' + G.level;
+      fadeTo(0, 550);
+      flashMsg('УРОВЕНЬ ' + G.level, 1500);
+    }
+  }
+}
+
+/* ============================================================
+   ВИЗУАЛ ШАРИКА
+   ============================================================ */
+function updateBallVisual(dt) {
+  ballGroup.position.set(G.ball.x, G.ball.y, G.ball.z);
+  ballGlow.position.set(G.ball.x, 0.01, G.ball.z);
+  ballLight.position.set(G.ball.x, 1.5, G.ball.z);
+
+  const sp = Math.hypot(G.vel.x, G.vel.z);
+  if (sp > 0.05 && G.state === 'play') {
+    const ax = G.vel.z / sp;
+    const az = -G.vel.x / sp;
+    const angle = sp * dt / BALL_R;
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(ax, 0, az), angle);
+    ballMesh.quaternion.premultiply(q);
+  }
+
+  ballGlow.material.opacity = (G.state === 'falling') ? 0.0 : 0.30;
+}
+
+/* ============================================================
+   КАМЕРА
+   ============================================================ */
+function updateCamera(dt) {
+  G.shake *= Math.exp(-5.5*dt);
+
+  const k = 1 - Math.exp(-12*dt);
+  const tx = G.ball.x + G.vel.x * 0.10;
+  const tz = G.ball.z + G.vel.z * 0.10;
+
+  G.camX += (tx - G.camX) * k;
+  G.camZ += (tz - G.camZ) * k;
+
+  const sx = (Math.random() - 0.5) * 0.06 * G.shake;
+  const sz = (Math.random() - 0.5) * 0.06 * G.shake;
+
+  const H = 40;
+  camera.position.set(
+    G.camX + sx,
+    H * Math.cos(TILT),
+    G.camZ + sz + H * Math.sin(TILT)
+  );
+  camera.lookAt(G.camX + sx, 0, G.camZ + sz);
+}
+
+/* ============================================================
+   UI
+   ============================================================ */
+let msgTimer = null;
+function flashMsg(text, dur = 1000) {
+  const el = document.getElementById('msg');
+  el.textContent = text;
+  el.style.opacity = '1';
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => { el.style.opacity = '0'; }, dur);
+}
+
+function fadeTo(v, dur) {
+  const el = document.getElementById('fade');
+  el.style.transition = `opacity ${dur}ms ease`;
+  el.style.opacity = String(v);
+}
+
+/* ============================================================
+   ГЛАВНЫЙ ЦИКЛ
+   ============================================================ */
+let tSec = 0;
+let lastTime = performance.now();
+
+function loop(now) {
+  requestAnimationFrame(loop);
+
+  let dt = (now - lastTime) / 1000;
+  lastTime = now;
+  if (dt > 0.06) dt = 0.06;
+  if (dt < 0)    dt = 0;
+
+  if (G.state !== 'menu') {
+    let acc = dt;
+    let guard = 0;
+    while (acc > 0 && guard++ < 12) {
+      const step = Math.min(acc, 1/120);
+      update(step);
+      acc -= step;
+    }
+    updateBallVisual(dt);
+  }
+
+  tSec += dt;
+
+  for (const s of springs) {
+    const ud = s.userData;
+    ud.hit = Math.max(0, ud.hit - dt*2.2);
+    const p = 0.9 + Math.sin(tSec*3 + ud.phase) * 0.08 + ud.hit * 0.35;
+    ud.ring.scale.set(p, p, 1);
+    s.rotation.y += dt * 0.5;
+  }
+
+  if (goalObj) {
+    const p = 0.5 + 0.5*Math.sin(tSec*2.6);
+    goalObj.userData.ring.scale.setScalar(1 + p*0.10);
+    goalObj.userData.beam.material.opacity = 0.07 + p*0.07;
+    goalObj.rotation.y += dt * 0.4;
+  }
+
+  updateCamera(dt);
+  renderer.render(scene, camera);
+}
+
+/* ============================================================
+   СТАРТ
+   ============================================================ */
+function startGame() {
+  G.level = 1;
+  document.getElementById('lvl').textContent = 'УРОВЕНЬ 1';
+  buildLevel(1);
+  resetBall();
+  fadeTo(0, 400);
+  flashMsg('УРОВЕНЬ 1', 1400);
+  lastTime = performance.now();
+}
+
+document.getElementById('startBtn').addEventListener('click', async () => {
+  document.getElementById('start').classList.add('hidden');
+
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const res = await DeviceOrientationEvent.requestPermission();
+      if (res !== 'granted') {
+        document.getElementById('status').textContent = 'гироскоп запрещён';
+      }
+    }
+  } catch (err) { /* игнорируем */ }
+
+  window.addEventListener('deviceorientation', handleOrientation, true);
+
+  setTimeout(() => {
+    if (!gyro.active) document.getElementById('status').textContent = 'WASD / стрелки';
+  }, 1200);
+
+  startGame();
+});
+
+/* центровка гироскопа */
+document.getElementById('status').addEventListener('click', () => {
+  if (gyro.active) {
+    calib = { b: gyro.beta, g: gyro.gamma };
+    flashMsg('ЦЕНТРИРОВАНО', 700);
+  }
+});
+
+/* выбор ориентации (кнопки на стартовом экране и в HUD) */
+document.querySelectorAll('[data-mode]').forEach(btn => {
+  btn.addEventListener('click', () => setMode(btn.dataset.mode, true));
+});
+
+/* ресайз окна — пересчёт сцены под выбранную ориентацию */
+addEventListener('resize', applyLayout);
+addEventListener('orientationchange', () => setTimeout(applyLayout, 120));
+
+/* первичная разметка */
+applyLayout();
+
+/* запуск цикла */
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
